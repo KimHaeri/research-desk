@@ -2271,8 +2271,9 @@ done"""
 SAFE_PULL = r"""git pull -q --no-rebase --no-edit || { git merge --abort 2>/dev/null; echo PULLFAIL; exit 5; }"""
 
 
-def cluster_sync(proj, cid, msg):
-    """On the cluster clone: commit works/, pull (rebase), push. Quick git only, fine on a login node."""
+def cluster_sync(proj, cid, msg, force=()):
+    """On the cluster clone: commit works/ (settled files; `force` = paths the app itself just wrote, e.g. a new
+    work.json, staged regardless of age), pull (merge), push. Quick git only, fine on a login node."""
     clone, host = clone_path(proj, cid), (clusters_cfg().get(cid) or {}).get("host")
     if not clone or not host:
         return {"ok": False, "note": f"no clone known on {cid}"}
@@ -2280,6 +2281,7 @@ def cluster_sync(proj, cid, msg):
         script = f"""cd {shlex.quote(clone)} || exit 3
 {_clone_lock(clone)}export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=15'
 {SAFE_ADD}
+{"git add -f -- " + " ".join(shlex.quote(f) for f in force) if force else ""}
 if ! git diff --cached --quiet; then git commit -q -m {shlex.quote(msg)} || exit 4; echo COMMITTED; fi
 {SAFE_PULL}
 if [ "$(git rev-list --count @{{u}}..HEAD)" != 0 ]; then git push -q || {{ echo PUSHFAIL; exit 6; }}; echo PUSHED; fi
@@ -2428,7 +2430,7 @@ echo MOVED"""
         if "MOVED" not in out:
             res["error"] = (err or out).strip()[-400:]
             return res
-        res["cluster_sync"] = cluster_sync(proj, cid, f"{wid}: moved from {old}")
+        res["cluster_sync"] = cluster_sync(proj, cid, f"{wid}: moved from {old}", force=(f"works/{wid}/work.json",))
         res["mac_sync"] = mac_sync(proj)
     if split:
         with _lock:
@@ -2490,7 +2492,7 @@ echo MADE"""
         rc, out, err = ssh(host, script, timeout=120, inp=json.dumps(w, indent=1))
         if "MADE" not in out:
             return {"error": (err or out).strip()[-400:]}
-        cluster_sync(proj, where, f"{wid}: new work")
+        cluster_sync(proj, where, f"{wid}: new work", force=(f"works/{wid}/work.json", f"works/{wid}/scripts/.keep"))
         mac_sync(proj)
     if rq:
         rq_update(proj, "attach", rq, work=wid)
@@ -2536,7 +2538,7 @@ def merge_work(proj, src, into, dry=False):
                                  f"python3 -c {shlex.quote(py)} {shlex.quote(f)} {shlex.quote(json.dumps(upd))}", timeout=90)
         if rc != 0:
             raise RuntimeError(f"could not update {src} on {cid}: {(err or out).strip()[:200]}")
-        plan["cluster_sync"] = cluster_sync(proj, cid, f"{src}: merged into {into}")
+        plan["cluster_sync"] = cluster_sync(proj, cid, f"{src}: merged into {into}", force=(f"works/{src}/work.json",))
         plan["mac_sync"] = mac_sync(proj)
     else:
         wjson(os.path.join(base, src, "work.json"), {**ws, **upd})
