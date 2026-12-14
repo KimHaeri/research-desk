@@ -291,7 +291,7 @@ function md(src, base, chat) {
   let text = String(src || '');
   if (!chat) text = text.replace(/\{[#.][^}\n]*\}/g, '');
   const lines = text.split('\n');
-  let out = [], code = null, list = null, tbl = [], quote = [], para = [];
+  let out = [], code = null, lists = [], tbl = [], quote = [], para = [];  // lists: open (nested) lists, {t, ind}
   const inline = (s) => esc(s)
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, a, p) => chat ? chatFig(a, p, base) : base ? `<figure style="margin:8px 0"><img src="${base}/${p.replace(/\.pdf$/, '.png')}" alt="${a}"><figcaption class="cap">${a}</figcaption></figure>` : `<code>${p}</code>`)
     .replace(/`([^`]+)`/g, (m, c) => `<code>${c.replace(/\*/g, '&#42;').replace(/_/g, '&#95;')}</code>`)
@@ -301,7 +301,7 @@ function md(src, base, chat) {
     .replace(/\[([^\]]+)\]\(([^)\s:]+\.html?)\)/g, (m, a, p) => { const src = figSrc(p, base); return src ? `<a class="artlink" href="${src}" target="_blank" rel="noopener" title="Opens in a new tab">▶ ${a}</a>` : m; })
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   const flushP = () => { if (para.length) { out.push(`<p>${para.map(inline).join(chat ? '<br>' : ' ')}</p>`); para = []; } };
-  const flushL = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const flushL = () => { while (lists.length) out.push(`</li></${lists.pop().t}>`); };
   const flushT = () => { if (tbl.length) { const rows = tbl.filter((r) => !/^\|[\s:|-]+\|$/.test(r)).map((r) => r.replace(/^\||\|$/g, '').split('|')); out.push(`<div class="tblbox"><table class="tbl">${rows.map((r, i) => `<tr>${r.map((c) => i ? `<td${/^[-+~≈]?[\d.,]+\s*(%|h|x|×|GB|M|B|k)?$/.test(c.trim()) ? ' class="num"' : ''}>${inline(c.trim())}</td>` : `<th>${inline(c.trim())}</th>`).join('')}</tr>`).join('')}</table></div>`); tbl = []; } };
   const flushQ = () => { if (quote.length) { out.push(`<blockquote>${md(quote.join('\n'), base, chat)}</blockquote>`); quote = []; } };
   const flush = () => { flushP(); flushL(); flushT(); flushQ(); };
@@ -316,9 +316,18 @@ function md(src, base, chat) {
     const h = /^(#{1,6})\s+(.*)/.exec(l);
     if (h) { flush(); const n = Math.min(h[1].length + (chat ? 2 : 1), 6); out.push(`<h${n}>${inline(h[2])}</h${n}>`); continue; }
     const li = /^\s*[-*+]\s+(.*)/.exec(l), ol = /^\s*\d+[.)]\s+(.*)/.exec(l);
-    if (li || ol) { flushP(); const t = li ? 'ul' : 'ol'; if (list !== t) { flushL(); out.push(`<${t}>`); list = t; }
-      const item = (li || ol)[1].replace(/^\[( |x)\]\s+/i, (m, x) => x.trim() ? '☑ ' : '☐ '); out.push(`<li>${inline(item)}</li>`); continue; }
-    if (list && /^\s{2,}\S/.test(l)) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ' ' + inline(l.trim()) + '</li>'); continue; }
+    if (li || ol) {
+      // Nested lists by indentation: deeper = a list inside the previous item; shallower = close back to that level.
+      flushP(); const t = li ? 'ul' : 'ol', ind = l.replace(/\t/g, '    ').match(/^ */)[0].length;
+      const item = inline((li || ol)[1].replace(/^\[( |x)\]\s+/i, (m, x) => x.trim() ? '☑ ' : '☐ '));
+      while (lists.length && ind < lists[lists.length - 1].ind - 1) out.push(`</li></${lists.pop().t}>`);
+      const top = lists[lists.length - 1];
+      if (top && Math.abs(ind - top.ind) <= 1 && top.t !== t) { out.push(`</li></${lists.pop().t}>`); }
+      const cur = lists[lists.length - 1];
+      if (!cur || ind > cur.ind + 1) { out.push(`<${t}><li>${item}`); lists.push({ t, ind }); }
+      else out.push(`</li><li>${item}`);
+      continue; }
+    if (lists.length && /^\s{2,}\S/.test(l)) { out[out.length - 1] += ' ' + inline(l.trim()); continue; }
     if (!l.trim()) { flushP(); flushL(); continue; }
     flushL(); para.push(l);
   }

@@ -1,6 +1,6 @@
 ### How compute works
 
-*Kept up to date by the compute agent. Last change: 2026-12-11 (a GPU-queue entry's end wakes its work's worker; entries carry work and expected time).*
+*Kept up to date by the compute agent. Last change: 2026-12-13 (short pending GPU-queue jobs are fed one by one to the interactive slot when it frees).*
 
 "GPUs available" on a card = free GPUs in your running holds + what ONE interactive job could get now
 (the best single interactive partition, 0 if you already have an interactive job).
@@ -38,6 +38,9 @@
  ├── short, and no interactive job of yours yet? ─ yes ─► interactive partition       (no approval)
  │     Delta ≤1 h (A40 or A100),  DeltaAI ≤2 h
  │     ONE interactive job per user per cluster, across all its interactive partitions
+ │     slot busy? the job waits in pending/; when the slot frees and no running hold has room,
+ │     the next poll sends the oldest short pending job there (short jobs run back to back);
+ │     with the Mac off, a 1-CPU 'gpuq-feeder' job on Delta does the same every 2 min
  │
  ├── CPU only (any cluster)? ────── yes ─► submitted                                 (no approval)
  │
