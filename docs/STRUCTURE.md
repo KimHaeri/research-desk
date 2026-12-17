@@ -84,7 +84,7 @@ you + agent pick a direction/experiment (the agent names the paper it builds on)
 you read it → Resolve → folded list
 ```
 Orchestrators and RQ/Op chats get the project's reference list in their instructions (the RQ/Op's own papers
-first, with notes path and reading status) and can read `~/Readings` (notes, PDFs, extracted text, CATALOGUE.md);
+first, with notes path and reading status) and can read the paper library (`readings_dir` in `config/site.json`, default `~/Readings`: PDFs, notes);
 they check it before proposing directions. Workers can't (cluster); their RQ/Op passes what's needed.
 
 Chat header: the current chat's line (its RQ/Op + open workers, or the orchestrator), then icons
@@ -102,6 +102,8 @@ New work: the RQ/Op chat runs (after your yes)
 `work.py <p> new <slug> --short "…" --in rq1 [--on delta|babel] [--kind pr] [--cwd <worktree>]`
 → `<clone>/works/exp-NNN-<slug>/` on that cluster → pushed → pulled on the desk → attached to the RQ/Op.
 Never by hand, never in `papers/…/explorations/`.
+If the desk's pull fails, the answer names the work and says it is already made on the cluster: never run
+`new` again (that makes a second work), fix the sync, then `rq.py <p> attach <rq> <id>`.
 
 ### Project repo (`<github-user>/rd-<p>`)
 
@@ -235,6 +237,9 @@ this folder ──git push──▶ github.com/<owner>/research-desk-private   c
   `compute_watch.json`). Projects are their own repos (`rd-<p>`).
 - The builder pushes the private repo and republishes after every commit.
 
+- **To GitHub:** the desk over HTTPS (the `gh` credential helper), the clusters over their own SSH keys. A project
+  clone on the desk with a `git@github.com:` origin is rewritten to HTTPS at the next sync; an SSH origin there would
+  need a key registered for this computer and github.com in `known_hosts`, and every pull fails without them.
 - Agents never commit or push. The app does. On a cluster clone it holds `.git/desk.lock`, so two syncs never overlap.
 - espnet: push only to `origin` (`<github-user>/espnet`), never `upstream`. A push waits for your OK while a PR from
   that branch is open.

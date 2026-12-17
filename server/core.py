@@ -2360,6 +2360,17 @@ def _g(path, *args, timeout=60):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def desk_https_origin(path):
+    """The desk talks to GitHub over HTTPS (the `gh` credential helper), the clusters over their own SSH keys:
+    an SSH origin on the desk needs a key registered for this computer and github.com in known_hosts, and when
+    either is missing every pull fails silently ('Permission denied (publickey)'). Rewrite it once."""
+    url = _g(path, "remote", "get-url", "origin")[1]
+    m = re.fullmatch(r"(?:git@github\.com:|ssh://git@github\.com/)(.+?)(?:\.git)?", url)
+    if m:
+        _g(path, "remote", "set-url", "origin", f"https://github.com/{m.group(1)}.git")
+    return m is not None
+
+
 def mac_sync(proj):
     """Commit the desk's own edits, pull (rebase), push. Returns a short status dict."""
     path = os.path.join(PROJECTS, proj)
@@ -2367,6 +2378,7 @@ def mac_sync(proj):
         return {"ok": False, "note": "not a git repo"}
     with _sync_lock("mac:" + proj):
         try:
+            desk_https_origin(path)
             mine = [f"works/{w['id']}" for w in load_works(proj) if not work_in_clone(proj, w)]
             _g(path, "add", "-A", "--", ".", ":(exclude)works")
             if mine:
@@ -2633,8 +2645,15 @@ echo MADE"""
         rc, out, err = ssh(host, script, timeout=120, inp=json.dumps(w, indent=1))
         if "MADE" not in out:
             return {"error": (err or out).strip()[-400:]}
-        cluster_sync(proj, where, f"{wid}: new work", force=(f"works/{wid}/work.json", f"works/{wid}/scripts/.keep"))
-        mac_sync(proj)
+        pushed = cluster_sync(proj, where, f"{wid}: new work", force=(f"works/{wid}/work.json", f"works/{wid}/scripts/.keep"))
+        pulled = mac_sync(proj)
+    if not os.path.isdir(os.path.join(PROJECTS, proj, "works", wid)):
+        # The work exists on the cluster: saying so keeps the caller from running `new` again (that would make
+        # a second work with the next number for the same experiment).
+        note = pulled.get("note") or pushed.get("note") or "unknown reason"
+        return {"error": f"{wid} is made on {where} ({dest}) but has not reached the desk yet: {note}. "
+                         f"Do NOT create it again - once the sync works, attach it with "
+                         f"`rq.py {proj} attach {rq or '<rq>'} {wid}`.", "id": wid, "folder": dest}
     if rq:
         rq_update(proj, "attach", rq, work=wid)
     return {"id": wid, "folder": dest, "cwd": agent["cwd"], "rq": rq}
@@ -2753,12 +2772,12 @@ def create_project(name, title, sections=None):
             raise RuntimeError("first commit failed: " + out[:300])
         steps.append("git repo made")
     repo = f"{GH_OWNER}/rd-{name}"
-    if not _g(path, "remote", "get-url", "origin")[1].startswith("git@"):
+    if repo not in _g(path, "remote", "get-url", "origin")[1]:
         r = subprocess.run(["gh", "repo", "create", repo, "--private", "--source", path, "--remote", "origin", "--push"],
                            capture_output=True, text=True, timeout=120)
         if r.returncode != 0:
             raise RuntimeError(f"gh repo create {repo} failed: {(r.stderr or r.stdout).strip()[:300]}")
-        _g(path, "remote", "set-url", "origin", f"git@github.com:{repo}.git")
+        _g(path, "remote", "set-url", "origin", f"https://github.com/{repo}.git")  # desk: HTTPS + gh helper
         _g(path, "branch", "-q", "--set-upstream-to", "origin/main")
         steps.append(f"GitHub repo {repo} made (private) and pushed")
     for cid in CLONE_ON:
