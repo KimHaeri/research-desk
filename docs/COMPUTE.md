@@ -1,6 +1,6 @@
 ### How compute works
 
-*Kept up to date by the compute agent. Last change: 2026-12-13 (short pending GPU-queue jobs are fed one by one to the interactive slot when it frees).*
+*Kept up to date by the compute agent. Last change: 2026-12-17 (DeltaAI holds paused for the 3 training chains).*
 
 "GPUs available" on a card = free GPUs in your running holds + what ONE interactive job could get now
 (the best single interactive partition, 0 if you already have an interactive job).
@@ -69,6 +69,10 @@ A hold is a job that grabs a whole node and runs queued jobs on it.
  Delta     gpuq-a40    4 × A40 48GB   24 h          2                               ~19-25 h
  Delta     gpuq-a100   4 × A100 40GB  24 h          2                               >54 h, still waiting
 ```
+
+DeltaAI holds are **paused** since 2026-12-17: the account runs 3 long training chains instead
+(3 nodes × 4 GH200, 48 h jobs that queue their own successor; approved by you). Short DeltaAI jobs
+still go to the `ghx4-interactive` slot; restart the holds with `gpuq holds` when the chains end.
 
 Every hold is a thin header (`hold_gh.sbatch`, `hold_a40.sbatch`, `hold_a100.sbatch`) that runs
 `bin/gpuq_worker.sbatch` when it starts, so a fix reaches holds already waiting in the queue.

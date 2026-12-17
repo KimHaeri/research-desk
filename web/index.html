@@ -143,6 +143,11 @@ button>.reddot{position:absolute;top:3px;right:3px;margin:0}
 .lightbox figcaption{color:#F3F4F6;font-size:14px;max-width:80ch;text-align:center}
 .doing{color:#6B7280;font-weight:400;font-size:12px;text-transform:none;letter-spacing:0}
 .artlink{display:inline-block;font-weight:600;color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:1px 8px;margin:2px 0;text-decoration:none}.artlink:hover{background:#DBEAFE}
+.littree{margin-bottom:12px}.litnode{border-left:2px solid #E5E7EB;padding-left:8px;margin:4px 0}.litnode>summary{cursor:pointer;font-size:13.5px}
+.litbody{padding:2px 0 4px 4px}.litq{font-size:13px;color:#374151;font-style:italic;margin:2px 0}.litpapers{margin:3px 0;padding-left:18px;font-size:13px}.litpapers li{margin:2px 0}
+.litbadge{font-size:10px;font-weight:700;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}.litbadge.known{background:#F3F4F6;color:#4B5563}.litbadge.verify{background:#FEF3C7;color:#B45309}.litbadge.lib{background:#DBEAFE;color:#1D4ED8}
+.litverify{background:#FFFBEB}.litgap{font-size:12.5px;background:#FEF2F2;color:#991B1B;border-radius:5px;padding:2px 6px;margin:3px 0}
+.litoursrow{margin:2px 0;font-size:12px}.litours{display:inline-block;border-radius:4px;padding:0 5px;margin:1px 2px;font-size:12px;text-decoration:none}.litours.rq{background:#EEF2FE;color:#2F4FB5}.litours.op{background:#E6F6F3;color:#0B7A6E}.litours.work{background:#F1F2F4;color:#374151}.litours.plain{background:#F9FAFB;color:#6B7280}
 .refrow{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid #F1F2F4}
 .kbrow{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-bottom:1px solid #F1F2F4;font-size:13px}.wipbtn.on{color:#D97706 !important;background:#FEF3C7 !important}.wipbtn.on svg{fill:#FDE68A}.handbtn.on{color:#2563EB !important;background:#DBEAFE !important}.handbtn.on svg{fill:#BFDBFE}
 .wipeye{margin-right:4px;font-size:.95em}
@@ -642,10 +647,56 @@ addEventListener('resize', fitPanes);
 // References: papers behind directions/experiments the user chose (projects/<p>/references.json). Each links to
 // its Reading Desk page and to the RQ/Op or work it backs; Resolve once read and digested (resolved ones fold).
 async function loadRefs() {
+  const proj = S.proj;
+  fetch(`/files/${proj}/litreview.json`).then((x) => (x.ok ? x.json() : null)).then((lit) => {
+    const ch = JSON.stringify(lit) !== JSON.stringify(S.lit || null); S.lit = lit; S.litProj = proj;
+    if (ch && S.page === 'project' && S.tab === 'refs') renderRefs(true);
+  }).catch(() => { S.lit = null; });
   const r = await api('/api/refs?project=' + S.proj); if (r.error) return;
   S.refs = r.refs || []; S.refsTag = r.tag; const n = S.refs.filter((x) => x.status !== 'resolved').length;
   if (n !== S.refsN) { S.refsN = n; if (S.page === 'project' && S.tab !== 'refs') render(); }
   if (S.page === 'project' && S.tab === 'refs') renderRefs(true);
+}
+// Literature review tree (projects/<p>/litreview.json, written by the orchestrator): a collapsible top-down tree of
+// questions; each node lists its papers (lib = in the Reading Desk, linked; known; verify = check before citing),
+// a gap line, and chips for our RQs/Ops/works. A paper also on the reference list shows its reading state.
+function litHTML(lit) {
+  if (!lit || !lit.root) return '';
+  const refs = S.refs || [], base = (s) => String(s || '').split('/').pop();
+  const refOf = (p) => refs.find((r) => p.slug && r.slug === base(p.slug));
+  const idLink = (s) => {
+    const txt = String(s), m = txt.match(/\b((?:rq|op)\d+|exp-\d{3}[\w-]*)\b/i);
+    if (!m) return `<span class="litours plain">${esc(txt)}</span>`;
+    const id = m[1].toLowerCase(), r = itemById(id), w = (S.P.works || []).find((x) => x.id === m[1] || x.id.startsWith(m[1] + '-'));
+    const name = r ? itemName(r) : w ? workName(w) : m[1];
+    const go = r ? `S.tab='works';S.openRq='${r.id}';S.open=null;render()` : w ? `S.tab='works';S.open='${w.id}';S.openRq=null;render()` : '';
+    const rest = txt.replace(m[0], '').replace(/\(\s*\)/, '').trim().replace(/[:(]\s*$/, '');
+    return `<a href="#" class="litours ${r ? (r.type === 'op' ? 'op' : 'rq') : 'work'}" onclick="${go};return false" title="${esc(txt)}">${rest ? esc(rest) + ' · ' : ''}${esc(name)}</a>`;
+  };
+  const badge = { known: '<span class="litbadge known" title="not in the library; well known">known</span>', verify: '<span class="litbadge verify" title="not in the library: fetch and check before citing">verify</span>' };
+  const RS = { 'want to read': 'to read', reading: 'reading', skimmed: 'skimmed', read: 'read' };
+  const paper = (p) => {
+    const r = refOf(p), who = [p.authors, p.year].filter(Boolean).join(', ');
+    const name = `${esc(p.title || '')}${who ? ` <span class="hint">(${esc(who)})</span>` : ''}`;
+    const title = p.status === 'lib' && p.slug ? `<a href="http://localhost:8765/#paper=${encodeURIComponent(base(p.slug))}" target="_blank" rel="noopener">${name}</a>` : name;
+    const st = r ? (r.status === 'resolved' ? '<span class="rstat" style="color:#15803D;background:#DCFCE7">✓ resolved</span>' : r.reading ? `<span class="rstat" style="color:#1D4ED8;background:#DBEAFE">${esc(RS[r.reading] || r.reading)}</span>` : '') : '';
+    return `<li class="${p.status === 'verify' ? 'litverify' : ''}">${title} ${badge[p.status] || ''}${st}${p.why ? `<div class="hint" style="font-size:12px">${esc(p.why)}</div>` : ''}</li>`;
+  };
+  const count = (n) => (n.papers || []).length + (n.children || []).reduce((a, c) => a + count(c), 0);
+  const node = (n, dep) => {
+    const kids = n.children || [], ps = n.papers || [], k = 'lit:' + (n.id || n.title);
+    S.litOpen = S.litOpen || {}; const open = k in S.litOpen ? S.litOpen[k] : dep === 0;
+    const body = `${n.question ? `<div class="litq">${esc(n.question)}</div>` : ''}
+      ${(n.ours || []).length ? `<div class="litoursrow"><span class="hint">ours:</span> ${n.ours.map(idLink).join(' ')}</div>` : ''}
+      ${ps.length ? `<ul class="litpapers">${ps.map(paper).join('')}</ul>` : ''}
+      ${n.gap ? `<div class="litgap"><b>Gap:</b> ${esc(n.gap)}</div>` : ''}
+      ${n.note ? `<div class="hint" style="font-size:12px">${esc(n.note)}</div>` : ''}
+      ${kids.map((c) => node(c, dep + 1)).join('')}`;
+    return `<details class="litnode" data-k="${esc(k)}" ontoggle="(S.litOpen=S.litOpen||{})[this.dataset.k]=this.open" ${open ? 'open' : ''}><summary><b>${esc(n.title || n.id)}</b> <span class="hint">${count(n)} papers${n.gap ? ' · gap' : ''}</span></summary><div class="litbody">${body}</div></details>`;
+  };
+  const leg = lit.legend ? Object.entries(lit.legend).map(([k, v]) => `${badge[k] || '<span class="litbadge lib">' + esc(k) + '</span>'} <span class="hint">${esc(v)}</span>`).join(' · ') : '';
+  return `<div class="littree"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div class="sec" style="margin:0">${esc(lit.title || 'Literature review')}</div><span class="hint">updated ${esc(lit.updated || '')}</span></div>
+    ${leg ? `<div style="font-size:11.5px;margin:2px 0 6px">${leg}</div>` : ''}${node(lit.root, 0)}</div>`;
 }
 function renderRefs(fresh) {
   if (!fresh) { loadRefs(); if (!S.refs) return splitView('<div class="hint">Loading…</div>'); }
@@ -663,7 +714,7 @@ function renderRefs(fresh) {
       ${r.why ? `<div style="font-size:13px">${esc(r.why)}</div>` : ''}
       <div class="hint" style="font-size:11.5px">${to(r) ? 'for ' + to(r) + ' · ' : ''}${esc(who(r.from))} · ${esc((r.t || '').slice(0, 10))}${resolved && r.resolved ? ' · resolved ' + esc(r.resolved.slice(0, 10)) : ''}</div></div>
     <span style="display:flex;gap:4px;flex:none">${r.slug || resolved ? `<button class="btn" onclick="resolveRef(${r.id}, ${!resolved})">${resolved ? 'Reopen' : 'Resolve'}</button>` : ''}${r.status === 'failed' ? `<button class="ghost" title="Remove" onclick="delRef(${r.id})">×</button>` : ''}</span></div>`;
-  splitView(`<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:14px">References</h2><span class="hint">Reading Desk tag: ${esc(S.refsTag || '')}</span></div>
+  splitView(`${S.lit && S.litProj === S.proj ? litHTML(S.lit) : ''}<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:14px">References</h2><span class="hint">Reading Desk tag: ${esc(S.refsTag || '')}</span></div>
     <div class="hint">Papers behind the directions and experiments you chose. Agents add them (they go to the Reading Desk with this project's tag); resolve one once you've read and digested it.</div>
     ${open.length ? open.map((r) => item(r, false)).join('') : '<div class="hint" style="margin-top:8px">Nothing to read right now.</div>'}
     ${done.length ? `<details><summary class="sec" style="cursor:pointer">Resolved (${done.length})</summary>${done.map((r) => item(r, true)).join('')}</details>` : ''}`);
