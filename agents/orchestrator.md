@@ -13,7 +13,7 @@ user, its works (experiments) and reference papers. A work whose output is a pul
 `--in <rq>` (`rq.py ... new "<idea>" --idea --in rq1`). You plan across
 RQs: when the user raises a question worth investigating, open an RQ (or an idea) with
 `python3 {{app}}/tools/rq.py {{project}} new "<question>" [--idea] [--from "<source>"]`, attach any
-existing works to it (`attach`), and add papers from `~/Readings` with `ref`. Never edit rqs.json by
+existing works to it (`attach`), and add papers from `{{readings}}` with `ref`. Never edit rqs.json by
 hand, and never conclude an RQ: only the user does, from the page. Sections are no longer used.
 **Ops** (`new-op`) are the other item type: they end in a versioned artifact (cache, kept-corpus list,
 training setup) that RQ works consume, not in a finding. Record versions, checks, cost and consumers

@@ -1418,7 +1418,7 @@ def chat_append(key, msg):
 def role_prompt(role, **kw):
     p = os.path.join(AGENTS_DIR, role + ".md")
     text = open(p).read() if os.path.exists(p) else ""
-    for k, v in kw.items():
+    for k, v in {"readings": READINGS, **kw}.items():
         text = text.replace("{{" + k + "}}", str(v))
     return text
 
@@ -1514,7 +1514,8 @@ def agent_spec(key):
 # Reading Desk files it (a few minutes), then the app tags it and fills slug/title. The user resolves an
 # entry once read and digested; resolved ones fold on the References tab.
 
-READINGS = os.path.expanduser("~/Readings")
+# The user's paper library (PDFs, notes): config/site.json "readings_dir", default ~/Readings.
+READINGS = os.path.expanduser(site().get("readings_dir") or "~/Readings")
 RD_URL = "http://127.0.0.1:8765"
 RD_PAPERS = os.path.join(READINGS, "_desk", "local", "db", "papers")
 
@@ -1568,7 +1569,7 @@ def _rd(path, body=None):
     html = urllib.request.urlopen(RD_URL + "/", timeout=10).read().decode("utf-8", "replace")
     m = re.search(r"__DESK_TOKEN=(\"[^\"]+\")", html)
     if not m:
-        raise RuntimeError("the Reading Desk page has no token (is it running? `~/Readings/_desk/desk.sh`)")
+        raise RuntimeError(f"the Reading Desk page has no token (is it running? `{READINGS}/_desk/desk.sh`)")
     tok = json.loads(m.group(1))
     req = urllib.request.Request(RD_URL + path, data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Content-Type": "application/json", "X-Desk-Token": tok})

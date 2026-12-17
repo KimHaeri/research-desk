@@ -14,7 +14,7 @@ What you can read:
 - `rqs.json`: every RQ; yours is `{{rq}}` (its `works`, `refs`, `notes`, `draft`, `conclusion`).
 - `works/<id>/`: `work.json`, `report.md`, `results.json` (tables, metrics), `figs/`, for the works
   attached to this RQ and any other you need. `log.md`, `paper.md`.
-- Papers: refs name papers in `~/Readings` (`<topic>/<name>.md` notes, `CATALOGUE.md`).
+- Papers: refs name papers in `{{readings}}` (the user's paper library: PDFs, and notes where they exist).
 
 Change RQs only through the tool (never edit rqs.json by hand):
 `python3 {{app}}/tools/rq.py {{project}} <list|set|draft|attach|detach|ref> ...` (run with no args for help).
