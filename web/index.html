@@ -264,8 +264,8 @@ function tableHTML(t) {
   return `<div class="tblbox"><table class="tbl"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(t.rows || []).slice(0, 60).map((r) => `<tr>${r.map((v, i) => `<td>${fmt(v, f[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${(t.rows || []).length > 60 ? `<div class="hint">${t.rows.length - 60} more rows</div>` : ''}`;
 }
 function figSrc(p, base) {
-  // A figure path in an agent's message: a URL, /files/…, any path containing /projects/<p>/… (Mac or cluster clone,
-  // served from the Mac's copy), or relative to the chat's folder (a work's folder for workers).
+  // A figure path in an agent's message: a URL, /files/…, any path containing /projects/<p>/… (desk or cluster clone,
+  // served from the desk's copy), or relative to the chat's folder (a work's folder for workers).
   if (/^(https?:)?\/\//.test(p) || p.startsWith('/files/')) return p;
   const m = p.match(/\/projects\/(.+)$/); if (m) return '/files/' + m[1];
   return base ? base + '/' + p.replace(/^\.\//, '') : null;
@@ -275,8 +275,8 @@ function chatFig(cap, p, base) {
   return `<figure class="chatfig" onclick="zoomFig(this)"><img src="${src}" alt="${cap}" loading="lazy" onerror="figRetry(this)"><figcaption>${cap}</figcaption></figure>`;
 }
 function figRetry(img) {
-  // a worker's new figure reaches the Mac with the sync right after its turn: try again a few times
-  const n = +(img.dataset.n || 0); if (n >= 6) { img.replaceWith(Object.assign(document.createElement('span'), { className: 'hint', textContent: '(figure not on this Mac yet: ' + img.getAttribute('src') + ')' })); return; }
+  // a worker's new figure reaches the desk with the sync right after its turn: try again a few times
+  const n = +(img.dataset.n || 0); if (n >= 6) { img.replaceWith(Object.assign(document.createElement('span'), { className: 'hint', textContent: '(figure not on the desk yet: ' + img.getAttribute('src') + ')' })); return; }
   img.dataset.n = n + 1; setTimeout(() => { img.src = img.getAttribute('src').split('?')[0] + '?r=' + Date.now(); }, 15000);
 }
 function zoomFig(f) {
@@ -478,16 +478,16 @@ function needsLogin() { return Object.entries(S.cfg).filter(([id, c]) => !c.disa
 function clState(id) { const c = S.cfg[id] || {}; return (S.clusters[id] || {}).state || (c.disabled ? 'disabled' : 'unknown'); }
 function clColor(st) { return st === 'connected' ? '#22A06B' : st === 'stale' ? '#E5A50A' : st === 'disabled' ? '#8A919B' : '#E5484D'; }
 function go(page) { S.page = page; localStorage.setItem('page', page); renderSide(); if (page === 'project') render(); else renderAgentPage(); }
-function taskBtn(x) { return `<button class="proj ${S.page === 'task' && x.id === S.task ? 'on' : ''}" onclick="pickTask('${x.id}')"><span>${esc(x.title)}${unreadFor('task:' + x.id) ? NEW : ''}<small>${x.where === 'local' ? 'this Mac' : esc(x.where)}${x.status === 'done' ? ' · done' : ''}</small></span></button>`; }
+function taskBtn(x) { return `<button class="proj ${S.page === 'task' && x.id === S.task ? 'on' : ''}" onclick="pickTask('${x.id}')"><span>${esc(x.title)}${unreadFor('task:' + x.id) ? NEW : ''}<small>${x.where === 'local' ? 'this computer' : esc(x.where)}${x.status === 'done' ? ' · done' : ''}</small></span></button>`; }
 function pickTask(id) { S.page = 'task'; S.task = id; localStorage.setItem('page', 'task'); localStorage.setItem('task', id); renderSide(); renderTaskPage(); }
 function renderTaskPage() {
   const x = S.tasks.find((y) => y.id === S.task); if (!x) return go('project');
-  $('#hdr').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px"><div><h1>${esc(x.title)}</h1><div class="hint">Task · runs ${x.where === 'local' ? 'on this Mac' : 'on ' + esc(x.where)} in <span class="mono">${esc(x.cwd)}</span> · started ${esc((x.created || '').slice(0, 10))}</div></div>
+  $('#hdr').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px"><div><h1>${esc(x.title)}</h1><div class="hint">Task · runs ${x.where === 'local' ? 'on this computer' : 'on ' + esc(x.where)} in <span class="mono">${esc(x.cwd)}</span> · started ${esc((x.created || '').slice(0, 10))}</div></div>
     <span style="display:flex;gap:8px">${x.where !== 'local' ? vsBtn((S.cfg[x.where] || {}).host || x.where, x.cwd.startsWith('~') ? '' : x.cwd, 'VS Code') : ''}${x.status === 'done' ? `<button class="btn" onclick="taskSet({status:'open'})">Reopen</button>` : `<button class="btn go" onclick="taskSet({status:'done'})">Done: archive</button>`}</span></div>`;
   $('#view').innerHTML = `<div class="content split" style="${S.chatw ? '--chatw:' + S.chatw : ''}"><section class="col" id="mech">
       <article class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="kv">Notes</div>
         <textarea id="tnotes" style="min-height:220px;resize:vertical;border:1px solid #D5D9DE;border-radius:8px;padding:9px 11px;font:inherit" placeholder="What this task is for, what is done, anything to remember. The agent sees these notes." onblur="taskSet({notes:this.value})">${esc(x.notes || '')}</textarea>
-        <div class="hint">Saved when you click away. The chat and notes live on this Mac (local/tasks, local/chats). ${x.where !== 'local' ? 'Files the agent changes are on ' + esc(x.where) + '.' : ''}</div></article></section>
+        <div class="hint">Saved when you click away. The chat and notes live on this computer (local/tasks, local/chats). ${x.where !== 'local' ? 'Files the agent changes are on ' + esc(x.where) + '.' : ''}</div></article></section>
     <div class="splitter" title="Drag to resize the chat" onmousedown="startSplit(event)"></div><section class="card chat" id="mainchat"></section></div>`;
   fitPanes(); refreshChat('task:' + x.id);
 }
@@ -507,7 +507,7 @@ function newDialog(kind) {
       <label>Sections <span class="hint">(optional, one per line)</span><textarea id="nsecs" rows="4"></textarea></label>`
     : `<div class="hint">A one-off job: a code change, a cluster cleanup, a quick check. One agent, one chat, no repo. Archive it when done.</div>
       <label>What is it?<input id="ntitle" placeholder="e.g. clean old exp/ trees on Delta"></label>
-      <label>Runs on<select id="nwhere">${places.map((k) => `<option value="${k}">${k === 'local' ? 'this Mac' : esc(S.cfg[k].name)}</option>`).join('')}</select></label>
+      <label>Runs on<select id="nwhere">${places.map((k) => `<option value="${k}">${k === 'local' ? 'this computer' : esc(S.cfg[k].name)}</option>`).join('')}</select></label>
       <label>In folder <span class="hint">(blank = home; e.g. an espnet clone)</span><input id="ncwd" class="mono" placeholder="~"></label>`}
     <div id="nmsg" class="hint"></div>
     <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" onclick="$('#focus').onclick()">Cancel</button><button class="btn go" id="nbtn" onclick="createNew('${kind}')">Create</button></div></section>`;
@@ -1097,7 +1097,7 @@ function renderChat(el, key, withPills) {
     if (S.taH) tx.style.height = S.taH;  // size the input first: it changes how tall the message area is
   }
   const hd = $('.chathead', el);
-  hd.title = spec.where ? 'runs ' + (spec.where === 'local' ? 'on this Mac' : 'on ' + spec.where) + ' in ' + (spec.cwd || '') : '';
+  hd.title = spec.where ? 'runs ' + (spec.where === 'local' ? 'on this computer' : 'on ' + spec.where) + ' in ' + (spec.cwd || '') : '';
   if (el._head !== head) { hd.innerHTML = head; el._head = head; }
   if (el._atts !== atts) { $('.atts', el).innerHTML = atts; el._atts = atts; }
   const m = $('.msgs', el);
@@ -1511,7 +1511,7 @@ async function renderBuilderMech() {
     if (r.name === 'app') return '<span class="hint">by hand</span>';
     if (!r.sync) return '<span class="hint">not yet</span>';
     return ['mac', 'cluster'].filter((k) => r.sync[k]).map((k) => { const s = r.sync[k];
-      return `<div>${k === 'mac' ? 'Mac' : esc(s.cluster || 'cluster')}: ${s.ok ? 'ok' + (s.committed ? ', committed' : '') + (s.pushed ? ', pushed' : '') : '<b>failed</b>'} <span class="hint">${esc((s.t || '').slice(11, 16))}</span>${s.ok ? '' : `<div class="hint mono">${esc(s.note || '')}</div>`}</div>`; }).join('');
+      return `<div>${k === 'mac' ? 'Desk' : esc(s.cluster || 'cluster')}: ${s.ok ? 'ok' + (s.committed ? ', committed' : '') + (s.pushed ? ', pushed' : '') : '<b>failed</b>'} <span class="hint">${esc((s.t || '').slice(11, 16))}</span>${s.ok ? '' : `<div class="hint mono">${esc(s.note || '')}</div>`}</div>`; }).join('');
   };
   const el = $('#mech'); if (!el) return;
   if (!el.innerHTML.trim()) el.innerHTML = '<div class="hint">Loading…</div>';

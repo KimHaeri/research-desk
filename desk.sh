@@ -4,9 +4,9 @@
 #   ./desk.sh stop | restart | status
 #   From the app or an agent, restart with: curl -s -X POST localhost:8770/api/restart
 #   (waits until no agent turn is running, so no reply is cut off)
-#   ./desk.sh lid on     keep the machine awake with the lid closed, so workers keep running
+#   ./desk.sh lid on     keep the computer awake with the lid closed, so workers keep running
 #   ./desk.sh lid off
-# While the server runs, the machine is kept from idle sleep (macOS: caffeinate; Linux: systemd-inhibit;
+# While the server runs, the computer is kept from idle sleep (macOS: caffeinate; Linux: systemd-inhibit;
 # WSL: Windows is told the system is in use every few minutes). Output: local/server.log
 
 APP="${0:A:h}"
@@ -34,7 +34,7 @@ open_url() {
   esac
 }
 
-# Keep the machine from idle sleep while the server (pid $1) runs.
+# Keep the computer from idle sleep while the server (pid $1) runs.
 keep_awake() {
   local p="$1"
   case $OS in
@@ -82,8 +82,8 @@ clusters() {
 LIDPID="$APP/local/lid.pid"
 lid() {
   case "$OS:$1" in
-    mac:on) sudo pmset -a disablesleep 1 && echo "The Mac stays awake with the lid closed. Undo: ./desk.sh lid off" ;;
-    mac:off) sudo pmset -a disablesleep 0 && echo "Lid close sleeps the Mac again." ;;
+    mac:on) sudo pmset -a disablesleep 1 && echo "The computer stays awake with the lid closed. Undo: ./desk.sh lid off" ;;
+    mac:off) sudo pmset -a disablesleep 0 && echo "Lid close sleeps the computer again." ;;
     linux:on)
       have systemd-inhibit || { echo "systemd-inhibit not found: set HandleLidSwitch=ignore in /etc/systemd/logind.conf instead." >&2; return 1 }
       [[ -f $LIDPID ]] && kill -0 "$(<$LIDPID)" 2>/dev/null && { echo "Already on. Undo: ./desk.sh lid off"; return }
@@ -91,10 +91,10 @@ lid() {
       nohup systemd-inhibit --what=handle-lid-switch:sleep --who="Research Desk" --why="keep workers running" \
         sleep infinity >/dev/null 2>&1 &!
       echo $! >"$LIDPID"
-      echo "Lid close no longer sleeps the machine. Undo: ./desk.sh lid off" ;;
+      echo "Lid close no longer sleeps the computer. Undo: ./desk.sh lid off" ;;
     linux:off)
       [[ -f $LIDPID ]] && kill "$(<$LIDPID)" 2>/dev/null; rm -f "$LIDPID"
-      echo "Lid close sleeps the machine again." ;;
+      echo "Lid close sleeps the computer again." ;;
     # Windows power plan, lid action on AC and battery: 0 = do nothing, 1 = sleep (the default)
     wsl:on|wsl:off)
       local v=0; [[ $1 == off ]] && v=1

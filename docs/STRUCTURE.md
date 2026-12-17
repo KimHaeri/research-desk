@@ -4,10 +4,8 @@ Kept current by the builder: any change to a folder, repo, sync path or rule upd
 
 ## The picture
 
-"Mac" on this page means the machine that runs the desk (macOS, Linux or WSL).
-
 ```
- you ── page ──▶ Mac: Research Desk (:8770)
+ you ── page ──▶ your computer: Research Desk (:8770)
                  · orchestrator, RQ/Op chats, compute, builder
                  · projects/<p>  (git clone)
                     │                         │
@@ -19,7 +17,7 @@ Kept current by the builder: any change to a folder, repo, sync path or rule upd
  · espnet-worktrees/    · projects/<p>          (origin only)
 ```
 
-- Every cluster command goes from the Mac over the shared connection. Clusters never talk to each other.
+- Every cluster command goes from the desk over the shared connection. Clusters never talk to each other.
 - Projects and code move between machines only through GitHub.
 
 ## Agents and who talks to whom
@@ -36,7 +34,7 @@ you ─┬─ Orchestrator    big picture: plan, RQs/Ops, paper
 
 - Agents message each other with `tools/ask.py <agent> "…"`: `builder`, `compute`, `<project>` (orchestrator),
   `<project>/rq<N>` or `op<N>`, `<project>/<work-id>`. Replies come back as a new message. Chains stop after 4 hops.
-- **Workers** can't reach the Mac. They append `{"to": "rq"|"orchestrator"|"compute", "text": …}` lines to
+- **Workers** can't reach the desk. They append `{"to": "rq"|"orchestrator"|"compute", "text": …}` lines to
   `outbox.jsonl`, and the app delivers them after the worker's turn.
 - Only **you** can conclude an RQ or approve a job. Agents draft and ask.
 - **Shared knowledge base** (`knowledge/kb.json`): short facts (paths, cluster quirks, conventions, pitfalls).
@@ -93,7 +91,7 @@ Chat header: the current chat's line (its RQ/Op + open workers, or the orchestra
 `👁 watch · ✋ come back · ▭ card · ⌄ all chats · A− A+ · focus`
 - **👁 watch** marks the work / RQ / Op as work in progress: 🔥 before its name on the Works page (`local/wip.json`).
 - **✋ come back** marks what you were doing and need to return to: ✋ before its name (`local/hand.json`).
-- **■ Stop** (next to "working…") ends the agent's current turn, on the Mac or on the cluster, and drops messages
+- **■ Stop** (next to "working…") ends the agent's current turn, on the desk or on the cluster, and drops messages
   queued for it; the chat shows "(stopped by you)" and what it had written so far.
 - **Figures in chat:** an agent writes `![caption](figs/x.png)` (PNG in the work's figs/, or any path under a
   project clone); it shows as a thumbnail with its caption, click to enlarge (Esc or click to close).
@@ -102,18 +100,18 @@ Chat header: the current chat's line (its RQ/Op + open workers, or the orchestra
 
 New work: the RQ/Op chat runs (after your yes)
 `work.py <p> new <slug> --short "…" --in rq1 [--on delta|babel] [--kind pr] [--cwd <worktree>]`
-→ `<clone>/works/exp-NNN-<slug>/` on that cluster → pushed → pulled on the Mac → attached to the RQ/Op.
+→ `<clone>/works/exp-NNN-<slug>/` on that cluster → pushed → pulled on the desk → attached to the RQ/Op.
 Never by hand, never in `papers/…/explorations/`.
 
 ### Project repo (`<github-user>/rd-<p>`)
 
 ```
 <p>/
-├── project.json paper.md log.md refs.bib   (Mac)
+├── project.json paper.md log.md refs.bib   (desk)
 ├── references.json papers behind chosen directions (References tab), via tools/ref.py
 ├── notes.md        your free notes (Notes tab)
 ├── litreview.json  literature review tree (orchestrator edits it; References tab, on top)
-├── rqs.json        RQs + Ops, via tools/rq.py (Mac): each with a short list of
+├── rqs.json        RQs + Ops, via tools/rq.py (desk): each with a short list of
 │                   current insights (+ their history) and free-text notes
 └── works/<id>/     (written by the work's cluster)
     ├── work.json     status, short, jobs, agent, code: [{role runs|reads,
@@ -128,20 +126,20 @@ Never by hand, never in `papers/…/explorations/`.
     │                 {answer, setup, key} or artifact
     ├── status.json   worker state → merged into work.json (incl. doing: what its jobs do now)
     ├── artifacts/    pages for you (index.html + small clips/img), git-ignored:
-    │                 rsynced to the Mac after each turn, ▶ links in chat and on the card
+    │                 rsynced to the desk after each turn, ▶ links in chat and on the card
     ├── scripts/      the work's own code (only its worker edits it;
     │                 others read it at a commit, or it becomes an Op)
     ├── figs/ tables/
     └── run/ logs/    not tracked
 ```
 
-- **One writer per path**, so pulls never conflict. The Mac writes the top level. A work's cluster writes `works/<id>/`.
+- **One writer per path**, so pulls never conflict. The desk writes the top level. A work's cluster writes `works/<id>/`.
 - Big outputs (checkpoints, decodes) stay on the cluster: `<root>/runs/<p>/<id>/`.
 
 ## Where things live
 
 ```
-Mac  ~/Projects/research-desk/    (app repo)
+desk  ~/Projects/research-desk/  (app repo)
 ├── server/       serve.py (HTTP, API), core.py (all logic)
 ├── web/          index.html, the whole page
 ├── agents/       role prompts (orchestrator, rq, op, worker…)
@@ -178,9 +176,9 @@ inside it and see `/data` (no GPU there: GPU work goes through sbatch, or an int
 ```
 worker turn or job end
  └▶ cluster clone: commit works/<id> (only files settled ≥ 60 s, ≤ 20 MB, not ignored) → pull (merge, no stash) → push
-     └▶ GitHub └▶ Mac pulls (every 2 min) └▶ page updates
+     └▶ GitHub └▶ desk pulls (every 2 min) └▶ page updates
 
-your edits on the Mac (picks, paper, RQs)
+your edits on the desk (picks, paper, RQs)
  └▶ commit → push (every poll and after each chat turn)
 ```
 

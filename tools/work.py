@@ -7,7 +7,7 @@
     python3 tools/work.py <project> merge <from-work> <into-work> [--dry]
 
 new: the only way to start a work. Makes <clone>/works/exp-NNN-<slug>/ (work.json, scripts/) in the project
-clone on that cluster, pushes it, pulls it on the Mac and attaches it to the RQ/Op. Never create work folders
+clone on that cluster, pushes it, pulls it on the desk and attaches it to the RQ/Op. Never create work folders
 by hand, and never under papers/<project>/explorations/. --cwd only when the worker must run in another
 directory (e.g. an espnet worktree); its folder stays in the clone.
 

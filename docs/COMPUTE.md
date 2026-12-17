@@ -8,7 +8,7 @@
 #### 1. The big picture
 
 ```
- Your Mac (Research Desk, 127.0.0.1:8770)
+ Your computer (Research Desk, 127.0.0.1:8770)
  │
  ├── shared SSH connections ── you log in once per cluster (password + Duo)
  │     ├── delta ─────► Delta    A40 · A100           (x86_64)
@@ -23,9 +23,9 @@
        compute (this page) · builder · orchestrators · workers
 ```
 
-- The connection stays up as long as the Mac is awake and online. Lid closed (without `./desk.sh lid on`)
+- The connection stays up as long as your computer is awake and online. Lid closed (without `./desk.sh lid on`)
   or no internet for >3 min drops it: the card says "not connected", click **Log in**.
-- Jobs and holds keep running on the clusters while the Mac is offline.
+- Jobs and holds keep running on the clusters while your computer is offline.
 
 #### 2. Where a job goes
 
@@ -46,7 +46,7 @@
  │     ONE interactive job per user per cluster, across all its interactive partitions
  │     slot busy? the job waits in pending/; when the slot frees and no running hold has room,
  │     the next poll sends the oldest short pending job there (short jobs run back to back);
- │     with the Mac off, a 1-CPU 'gpuq-feeder' job on Delta does the same every 2 min
+ │     with your computer off, a 1-CPU 'gpuq-feeder' job on Delta does the same every 2 min
  │
  ├── CPU only (any cluster)? ────── yes ─► submitted                                 (no approval)
  │     Babel: always its CPU partition (`cpu_partition`), the one the session job uses

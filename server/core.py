@@ -941,7 +941,7 @@ def load_works(proj):
 
 
 def _with_status(w, d):
-    """Works in a cluster clone: the worker's status.json comes to the Mac with the clone's commits but nobody
+    """Works in a cluster clone: the worker's status.json comes to the desk with the clone's commits but nobody
     merges it into work.json (the cluster owns that file). Overlay it when reading, the same way refresh_work does."""
     st = rjson(os.path.join(d, "status.json"), {}) or {}
     if not st or not isinstance(st, dict):
@@ -1008,9 +1008,9 @@ def project_detail(proj):
 
 # ---------------------------------------------------------------- research questions
 #
-# rqs.json (Mac-owned): {"rqs": [{id, question, status: idea|open|concluded|dropped, conclusion,
+# rqs.json (desk-owned): {"rqs": [{id, question, status: idea|open|concluded|dropped, conclusion,
 # draft (the RQ chat's proposed conclusion, waiting for the user), works: [work ids], refs: [{paper, why}],
-# from, created, decided}]}. Works are attached here, not in work.json, so the Mac never edits
+# from, created, decided}]}. Works are attached here, not in work.json, so the desk never edits
 # cluster-owned files.
 
 RQ_STATUS = ("idea", "open", "concluded", "dropped")
@@ -1216,7 +1216,7 @@ def refresh_work(proj, wid):
     r = subprocess.run(args, capture_output=True, text=True)
     if os.path.exists(os.path.join(d, "index.qmd")):
         os.replace(os.path.join(d, "index.qmd"), os.path.join(d, "report.md"))
-    # The worker's own status file in its folder (status.json): merged into the Mac's work.json.
+    # The worker's own status file in its folder (status.json): merged into the desk's work.json.
     rc, out, _ = ssh(host, f"cat {shlex.quote(path)}/status.json 2>/dev/null", timeout=30)
     try:
         st = json.loads(out) if rc == 0 and out.strip() else {}
@@ -1444,7 +1444,7 @@ def naming_note(proj=None):
          "\n\n## Artifacts (pages for the user)\nWhen something is best seen or heard (audio samples to listen to, a "
          "comparison viewer), a worker makes a small self-contained web page: `artifacts/<name>/index.html` in its work "
          "folder, with its resources beside it (`clips/`, `img/`; audio as short Opus/MP3 clips, each file under 50 MB, "
-         "relative paths only, no external scripts). Big sources stay in runs/. The app copies artifacts/ to the Mac after "
+         "relative paths only, no external scripts). Big sources stay in runs/. The app copies artifacts/ to the desk after "
          "the turn (not git) and lists them on the work card; link it in your reply as `[<what it shows>](artifacts/<name>/index.html)`."
          "\n\n## When another agent writes to you\nTurns started by another agent's message are folded in the user's "
          "chat and do not alert them. If the user has to decide or approve something, start your reply with one line "
@@ -1508,7 +1508,7 @@ def agent_spec(key):
 
 # ---------------------------------------------------------------- references (with the Reading Desk)
 #
-# projects/<p>/references.json (project repo, Mac-owned): papers behind a direction or an experiment the user
+# projects/<p>/references.json (project repo, desk-owned): papers behind a direction or an experiment the user
 # chose. Each: id, url, slug (the Reading Desk paper), title, why, rq, work, from, t, status adding|open|resolved|failed.
 # Adding one queues the paper on the Reading Desk (localhost:8765, its own app) with the project's tag; the
 # Reading Desk files it (a few minutes), then the app tags it and fills slug/title. The user resolves an
@@ -2299,8 +2299,8 @@ def repo_status():
 # ---------------------------------------------------------------- project sync (git)
 #
 # One owner per path: the cluster clone commits works/<id>/ for works whose worker runs inside it;
-# the Mac commits everything else (presentation files, plus works still worked on in the old
-# papers/ folders, which reach the Mac by rsync until they are moved). Never force, never rewrite.
+# the desk commits everything else (presentation files, plus works still worked on in the old
+# papers/ folders, which reach the desk by rsync until they are moved). Never force, never rewrite.
 
 SYNC_STATE = os.path.join(CACHE, "sync.json")
 _sync_locks = {}
@@ -2349,7 +2349,7 @@ def _g(path, *args, timeout=60):
 
 
 def mac_sync(proj):
-    """Commit the Mac's own edits, pull (rebase), push. Returns a short status dict."""
+    """Commit the desk's own edits, pull (rebase), push. Returns a short status dict."""
     path = os.path.join(PROJECTS, proj)
     if not os.path.isdir(os.path.join(path, ".git")):
         return {"ok": False, "note": "not a git repo"}
@@ -2425,7 +2425,7 @@ ARTIFACT_MAX = "50m"  # per file; artifacts are pages with small clips, not data
 
 def pull_artifacts(proj, wid):
     """Copy the work's artifacts/ (pages the worker made for the user: listening pages, viewers…) from its cluster
-    folder to the Mac copy, outside git (artifacts/ is git-ignored in project repos). Files over 50 MB are skipped."""
+    folder to the desk copy, outside git (artifacts/ is git-ignored in project repos). Files over 50 MB are skipped."""
     w = rjson(os.path.join(PROJECTS, proj, "works", wid, "work.json"), {}) or {}
     a = w.get("agent") or {}
     where, folder = a.get("where"), a.get("folder") or a.get("cwd")
@@ -2449,7 +2449,7 @@ def pull_artifacts(proj, wid):
 
 
 def artifacts_of(proj, wid):
-    """The work's artifacts on the Mac: one per folder with an index.html (or a single .html file)."""
+    """The work's artifacts on the desk: one per folder with an index.html (or a single .html file)."""
     d = os.path.join(PROJECTS, proj, "works", wid, "artifacts")
     out = []
     if os.path.isdir(d):
@@ -2468,12 +2468,12 @@ def ensure_artifacts_ignored(proj):
     cur = open(f).read() if os.path.exists(f) else ""
     if "works/*/artifacts/" not in cur:
         with open(f, "a") as fh:
-            fh.write(("" if cur.endswith("\n") or not cur else "\n") + "# Pages and clips workers make for the user: copied to the Mac by rsync, not git.\nworks/*/artifacts/\n")
+            fh.write(("" if cur.endswith("\n") or not cur else "\n") + "# Pages and clips workers make for the user: copied to the desk by rsync, not git.\nworks/*/artifacts/\n")
 
 
 def sync_after_work(proj, wid, why):
-    """After a worker turn or a job end: the cluster commits and pushes, then the Mac pulls.
-    Works still in the old papers/ folders are copied back by rsync and committed by the Mac."""
+    """After a worker turn or a job end: the cluster commits and pushes, then the desk pulls.
+    Works still in the old papers/ folders are copied back by rsync and committed by the desk."""
     w = rjson(os.path.join(PROJECTS, proj, "works", wid, "work.json"), {})
     if work_in_clone(proj, w):
         cluster_sync(proj, w["agent"]["where"], f"{wid}: {why}")
@@ -2499,7 +2499,7 @@ def sync_soon(proj):
 
 def move_work(proj, wid, go=False):
     """Copy a work from its old papers/<p>/explorations/<id> folder into the cluster clone's works/<id>/,
-    point its worker there, commit + push from the clone, pull on the Mac. The old folder is left as is.
+    point its worker there, commit + push from the clone, pull on the desk. The old folder is left as is.
     go=False only reports (files, size, old-path references, reasons to hold)."""
     d = os.path.join(PROJECTS, proj, "works", wid)
     w = rjson(os.path.join(d, "work.json"), {})
@@ -2546,7 +2546,7 @@ grep -rIl --exclude-dir=__pycache__ {shlex.quote(old)} . 2>/dev/null | sed 's/^/
     split = bool(a.get("folder"))  # the session runs elsewhere (a code worktree): only the folder moves
     new = {**w, "agent": {**a, "folder": dest} if split else {**a, "cwd": dest}, "moved_from": f"{cid}:{old}", "moved": now()}
     with _sync_lock("mac:" + proj):
-        mac_sync(proj)  # flush the Mac's own edits first, so the pull after the move is clean
+        mac_sync(proj)  # flush the desk's own edits first, so the pull after the move is clean
         script = f"""{_clone_lock(clone)}set -e
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes'
 git -C {shlex.quote(clone)} pull -q --no-rebase --no-edit
@@ -2587,7 +2587,7 @@ echo MOVED"""
 
 def new_work(proj, slug, short, title="", question="", rq=None, where="delta", cwd=None, kind=None, plan=None):
     """Create a work in the cluster's project clone: <clone>/works/exp-NNN-<slug>/ with work.json and scripts/,
-    pushed from the cluster and pulled on the Mac, attached to its RQ/Op. cwd: only when the worker's session
+    pushed from the cluster and pulled on the desk, attached to its RQ/Op. cwd: only when the worker's session
     must run elsewhere (e.g. a code worktree); its folder stays in the clone (agent.folder)."""
     clone, host = clone_path(proj, where), (clusters_cfg().get(where) or {}).get("host")
     if not clone or not host:
@@ -2654,7 +2654,7 @@ def merge_work(proj, src, into, dry=False):
         raise ValueError(f"{src} still has jobs in the queue: {', '.join(live)}")
     rq = next((r for r in load_rqs(proj) if src in r.get("works", [])), None)
     plan = {"merge": src, "into": into, "detach_from": rq["id"] if rq else None,
-            "work_json": "cluster clone" if work_in_clone(proj, ws) else "Mac", "chat": os.path.exists(chat_path(key))}
+            "work_json": "cluster clone" if work_in_clone(proj, ws) else "desk", "chat": os.path.exists(chat_path(key))}
     if dry:
         return plan
     upd = {"status": "merged", "merged_into": into, "merged": now()}
@@ -2703,7 +2703,7 @@ PROJECT_GITIGNORE = """# Work outputs stay on the cluster; the repo holds number
 works/*/run/
 works/*/logs/
 works/*/exp/
-# Pages and clips workers make for the user: copied to the Mac by rsync, not git.
+# Pages and clips workers make for the user: copied to the desk by rsync, not git.
 works/*/artifacts/
 *.ckpt
 *.pth
@@ -2783,7 +2783,7 @@ def create_task(title, where="local", cwd=""):
     if where == "local":
         cwd = os.path.expanduser(cwd or "~")
         if not os.path.isdir(cwd):
-            raise ValueError(f"no such folder on this Mac: {cwd}")
+            raise ValueError(f"no such folder on this computer: {cwd}")
     elif not cwd:
         cwd = "~"
     tid = datetime.now().strftime("%m%d-") + (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:30] or "task")
