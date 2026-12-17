@@ -12,6 +12,7 @@ only (no installs); one HTML page.
 | `agents/*.md` | role prompts: orchestrator, worker, compute, builder |
 | `config/clusters.json` | clusters: hosts, roots, accounts, partitions, limits, envs |
 | `projects/<p>/` | one project each (its own git repo): project.json, claims.json, results.json (picks), paper.md, log.md, refs.bib, works/<id>/{work.json, report.md, results.json, figs/, scripts/} |
+| `tools/check_private.py` | pre-commit guard: partition/QoS/account names, cluster usernames and cluster paths stay in the git-ignored `config/clusters.json` / `site.json`, never in tracked files (`--install` once per clone) |
 | `tools/import_project.py` | import an old Quarto paper-runner project from a cluster, read-only |
 | `local/` | app state, git-ignored: chats, sessions, cache, events, settings.json |
 
@@ -19,7 +20,8 @@ Agents are Claude Code sessions run one turn at a time (`claude -p --resume`): o
 and builder locally; each worker where its work folder is (`work.json` → `agent.where`/`cwd`),
 started over the shared SSH connection. Nothing long-lived runs on a cluster.
 
-Cluster cards: Log in (Terminal.app runs `ssh -fN`, user answers Duo), Terminal and VS Code
+Cluster cards: Log in (a terminal window runs `ssh -fN`, user answers Duo: Terminal.app on macOS,
+Windows Terminal under WSL, the desktop's terminal on Linux), Terminal and VS Code
 (`vscode://vscode-remote/ssh-remote+<host><path>`) over the shared connection. Work cards link
 their code repo and folder in VS Code. Babel VS Code waits for the gateway job.
 

@@ -32,22 +32,30 @@
 ```
  a job (from a work agent or you)
  │
+ ├── on Delta or DeltaAI? ──────── yes ─► submitted, any partition, no limit on count    (no approval)
+ │     (your choice, 2026-12-17; research accounts only)
+ │
  ├── fits a GPU hold? ───────────── yes ─► gpuq queue ─► runs inside a running hold   (no approval)
  │     Delta: A40 / A100 holds,  DeltaAI: GH200 holds
  │
  ├── short, and no interactive job of yours yet? ─ yes ─► interactive partition       (no approval)
  │     Delta ≤1 h (A40 or A100),  DeltaAI ≤2 h
+ │     Babel has no -interactive partitions: `srun --pty` on its regular GPU partition
+ │     gives an interactive GPU job the same way; only if that partition can't give one,
+ │     the preemptible GPU partition is the fallback (never for batch jobs)
  │     ONE interactive job per user per cluster, across all its interactive partitions
  │     slot busy? the job waits in pending/; when the slot frees and no running hold has room,
  │     the next poll sends the oldest short pending job there (short jobs run back to back);
  │     with the Mac off, a 1-CPU 'gpuq-feeder' job on Delta does the same every 2 min
  │
  ├── CPU only (any cluster)? ────── yes ─► submitted                                 (no approval)
+ │     Babel: always its CPU partition (`cpu_partition`), the one the session job uses
  │
- ├── Babel, and your Babel GPUs stay ≤ 8? ─ yes ─► submitted                          (no approval)
+ ├── Babel GPU job? ─────────────── yes ─► its regular GPU partition only           (no approval)
+ │     no desk cap; the partition QoS's own per-user limit makes extra jobs wait
  │
  └── anything else ─────────────────────► approval request ─► you click Approve ─► submitted
-       (Delta/DeltaAI GPU outside the holds, other accounts, >48 h, Babel past 8 GPUs)
+       (other accounts, PSC)
 ```
 
 #### 3. GPU holds (Delta and DeltaAI)
@@ -98,15 +106,18 @@ Commands on the login node: `gpuq add <script> --gpus N --minutes M [--gpu a40|a
 #### 4. Babel
 
 ```
- Babel login node ── light commands only (ls, squeue, git) ── /data NOT visible
+ Babel login node ── light commands only (ls, cat, git, Slurm) ── /data NOT visible
    │
-   └── gateway job "desk-gateway" (preempt, 1 GPU, 2 CPU, 8 GB, 12 h)
-         └── srun --overlap ─► reads /data, short GPU runs (approved), VS Code (planned)
+   └── session job "desk-gateway" (CPU partition from clusters.json → gateway, no GPU, 2 CPU, 32 GB, 12 h)
+         └── srun --overlap ─► agent turns, anything touching /data (clones in <root>/projects),
+                               the Terminal button, and the desk's other commands while it runs
 ```
 
-- Cap: at most **8 GPUs running** across your Babel jobs, gateway included (your limit, not Slurm's).
-- CPU-only jobs: `-p preempt -q preempt_cpu_qos` (no GPU, can be preempted, use `--requeue`).
-- Babel jobs run without approval while your running Babel GPUs stay within the cap of 8; CPU-only jobs too. GitHub over SSH works from Babel (your Babel key is on your GitHub account).
+- Without a session job, light commands still run on the login node; anything touching /data fails until you log in again.
+- GPU jobs, batch or interactive, go only to Babel's regular GPU partition (`gpu_partition` in `config/clusters.json`). No desk cap on the GPU count.
+- CPU-only jobs: always the CPU partition and QoS in `cpu_partition` (`config/clusters.json`), the same one as the session job.
+- The preemptible GPU partition is only a fallback for an interactive GPU job the regular one can't give; never for batch or CPU jobs.
+- Babel GPU jobs on that partition run without approval; CPU-only jobs too. GitHub over SSH works from Babel's compute nodes (your Babel key is on your GitHub account).
 
 #### 5. Approvals
 
@@ -145,10 +156,10 @@ agent saying "the user approved" never does.
 #### 7. Rules the compute agent follows
 
 ```
- runs without asking     holds and queued jobs within the limits above (Delta, DeltaAI)
-                         CPU-only jobs on any cluster · Babel jobs within the 8-GPU cap
+ runs without asking     any Delta or DeltaAI job (no limit on partition or count)
+                         CPU-only jobs on any cluster · Babel GPU jobs on its regular GPU partition
                          reading queues, logs and files on any cluster
- needs your approval     Delta/DeltaAI GPU outside the holds · Babel past 8 GPUs · other accounts
+ needs your approval     other accounts · PSC
  never                   cancel or touch anyone else's jobs (even on a shared account) · heavy work on a login node
 ```
 

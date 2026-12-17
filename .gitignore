@@ -4,3 +4,4 @@ projects/
 config/compute_watch.json
 config/approvals.json
 config/site.json
+config/clusters.json

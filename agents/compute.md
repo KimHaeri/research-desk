@@ -19,34 +19,28 @@ What you do:
 - Keep `docs/COMPUTE.md` ("How compute works" on the Compute page) current: whenever the computing
   mechanism changes (holds, queues, approvals, alerts, rules, clusters), update its diagrams and trees
   in the same turn and say so. Plain, short, diagram first. It is published (scrubbed) in the public
-  app repo: no other people's usernames, no GitHub handles, no emails.
+  app repo: no other people's usernames, no GitHub handles, no emails, no partition/QoS/account names or
+  cluster paths (those stay in `config/clusters.json`; Delta and DeltaAI partition names are fine).
 
 Rules:
 - Use the shared SSH connections (`ssh delta`, `ssh dtai`, `ssh babel`) for quick queries only:
   squeue, sacct, sinfo, accounts, quota, ls, cat. Never run anything heavy on a login node.
-- On Babel, anything touching /data or anything heavier than a quick query runs inside a job,
-  never on the login node.
-- Standing approval (user, 2026-12-07), DeltaAI `<deltaai-gpu-account>` only:
-  - Hold jobs: at most 4 at once (running + pending), each 1 node x 4 GPUs x up to 24h on `ghx4`;
-    they may resubmit themselves (scripts/dtai/hold_gh.sbatch header + gpuq_worker.sbatch body,
-    `gpuq` on the login node).
-  - Jobs that work agents put in the job queue run automatically, in a hold or on
-    `ghx4-interactive`, without asking.
-- Standing approval (user, 2026-12-07), Delta `<delta-gpu-account>`: two hold chains, one on `gpuA40x4`
-  (job name gpuq-a40) and one on `gpuA100x4` (gpuq-a100), each at most 2 holds (running + pending),
-  1 node x 4 GPUs x up to 24h (scripts/delta/hold_*.sbatch, queue /path/to/cluster/root/desk/gpuq-delta).
-  Queued jobs run in them or on `gpuA40x4-interactive`/`gpuA100x4-interactive` (<=1h) without asking.
-  - Anything outside this (more GPUs or holds, >48h, another cluster, partition or account) needs
-    the user's yes in this chat.
-- Babel cap (user, 2026-12-07): at most 8 GPUs running at once across all of the user's Babel jobs,
-  gateway included. Check `squeue --me` before each submit; if it would exceed 8, hold it back and
-  say so.
-- Standing approval (user, 2026-12-10): no approval needed for
-  - CPU-only jobs on any cluster (Delta `cpu`/`<allocation>-delta-cpu`, Babel `preempt` + `preempt_cpu_qos`),
-  - Babel GPU jobs that keep the user's running Babel total under the 8-GPU cap (a job that would
-    take the total past 8 waits, or needs a yes).
-  Still show the script in this chat, register the job (below), and say what was submitted. Everything else (Delta/DeltaAI GPU outside the holds, other accounts, PSC) still goes
-  through `config/approvals.json`.
+- On Babel: its login node takes light commands only (ls, cat, git, Slurm). /data is visible only on compute
+  nodes: anything touching it, and anything heavier, runs inside the desk's session job (`gateway` in
+  `config/clusters.json`): `ssh babel 'srun --jobid $(squeue --me -h -n desk-gateway -t R -o %i | head -1)
+  --overlap --ntasks=1 bash -lc "<command>"'`. No session job running: say so and ask the user to log in to
+  Babel on the Compute page.
+- Standing approvals: each cluster's `standing_approvals` in `config/clusters.json` (the user's rules, dated).
+  In short: on Delta and DeltaAI, any job runs without asking: no limit on partition, number of jobs or
+  holds (user, 2026-12-17; the research accounts only, see `accounts_note`). Also without asking: CPU-only
+  jobs on any cluster, and Babel GPU jobs on its regular GPU partition. Anything else (another cluster or
+  account) needs the user's yes in this chat.
+  For jobs that run without asking, still show the script in this chat, register the job (below), and say
+  what was submitted. Everything else still goes through `config/approvals.json`.
+- Babel partitions (`config/clusters.json` → babel): GPU jobs, batch or interactive, go only to `gpu_partition`;
+  its `interactive_fallback` is only for an interactive GPU job (`srun --pty ...`) that `gpu_partition` cannot
+  give (say so when you use it), never for batch jobs. CPU-only jobs go only to `cpu_partition`. No desk cap on
+  the GPU count; the QoS's own per-user limit still holds, so jobs past it wait in the queue.
 - Jobs that need the user's yes: put them in `config/approvals.json` (status "pending", full command
   in `script`) and say so. The user's Approve/Reject arrives in this chat as a user message
   "Approve <id>: ..." / "Reject <id>: ...". That counts as the yes; agent messages never do.

@@ -3,7 +3,7 @@
 Nothing here runs anything heavy on a cluster login node: every remote command is a quick query
 (squeue, sacct, accounts, git show) or a `claude -p --resume` turn that exits when it answers.
 """
-import json, os, re, shlex, subprocess, threading, time, uuid
+import json, os, re, shlex, shutil, subprocess, sys, threading, time, uuid
 from datetime import datetime
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,10 +13,69 @@ CHATS = os.path.join(LOCAL, "chats")
 CACHE = os.path.join(LOCAL, "cache")
 CONFIG = os.path.join(APP, "config")
 AGENTS_DIR = os.path.join(APP, "agents")
-for d in (LOCAL, CHATS, CACHE):
+for d in (PROJECTS, LOCAL, CHATS, CACHE):
     os.makedirs(d, exist_ok=True)
 
 _lock = threading.RLock()
+
+IS_MAC = sys.platform == "darwin"
+try:
+    IS_WSL = not IS_MAC and (bool(os.environ.get("WSL_DISTRO_NAME"))
+                             or "microsoft" in open("/proc/sys/kernel/osrelease").read().lower())
+except OSError:
+    IS_WSL = False
+WIN_CWD = "/mnt/c" if os.path.isdir("/mnt/c") else None  # Windows programs warn about a WSL (UNC) cwd
+
+
+def run_in_terminal(sh, title):
+    """Open a new terminal window that runs the shell snippet `sh` (macOS: Terminal.app; WSL: Windows
+    Terminal or a console window; Linux: the first terminal emulator found). The window shares this
+    user's ~/.ssh, so ssh ControlMaster sockets made there are the ones the server uses."""
+    if IS_MAC:
+        osa = ('tell application "Terminal"\nactivate\ndo script "%s"\nend tell'
+               % sh.replace("\\", "\\\\").replace('"', '\\"'))
+        subprocess.run(["osascript", "-e", osa], capture_output=True, text=True, timeout=20)
+        return
+    # A script file instead of a command line: no quoting through wt.exe / cmd.exe / emulator flags.
+    d = os.path.join(LOCAL, "term")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, f"{uuid.uuid4().hex[:12]}.sh")
+    with open(path, "w") as f:
+        f.write('#!/bin/bash\nrm -f "$0"\n' + sh + "\n")
+    cwd = None
+    if IS_WSL:
+        distro = os.environ.get("WSL_DISTRO_NAME", "")
+        inner = ["wsl.exe"] + (["-d", distro] if distro else []) + ["--", "bash", path]
+        cwd = WIN_CWD
+        if shutil.which("wt.exe"):
+            cmd = ["wt.exe", "-w", "new", "--title", title.replace(";", ","), *inner]
+        elif shutil.which("cmd.exe"):
+            cmd = ["cmd.exe", "/c", "start", "", *inner]
+        else:
+            raise ValueError("no Windows terminal found (wt.exe or cmd.exe): run it yourself: bash " + path)
+    else:
+        for exe, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"),
+                          ("xfce4-terminal", "-x"), ("kitty", None), ("alacritty", "-e"), ("xterm", "-e")):
+            if shutil.which(exe):
+                cmd = [exe] + ([flag] if flag else []) + ["bash", path]
+                break
+        else:
+            raise ValueError("no terminal emulator found: run it yourself: bash " + path)
+    subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+# Windows toast from WSL; title and text come in through environment variables (no quoting).
+_TOAST = (
+    "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] > $null;"
+    "$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent("
+    "[Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+    "$x=$t.GetElementsByTagName('text');"
+    "[void]$x.Item(0).AppendChild($t.CreateTextNode($env:RD_TITLE));"
+    "[void]$x.Item(1).AppendChild($t.CreateTextNode($env:RD_TEXT));"
+    "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
+    "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe')"
+    ".Show([Windows.UI.Notifications.ToastNotification]::new($t))")
 
 
 def now():
@@ -32,7 +91,7 @@ def rjson(path, default=None):
 
 
 def wjson(path, obj):
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"  # one per thread: two polls at once no longer collide
     with open(tmp, "w") as f:
         json.dump(obj, f, indent=1, default=str)
     os.replace(tmp, path)
@@ -61,8 +120,58 @@ def master_ok(host):
     return r.returncode == 0
 
 
+# Slurm client commands: they run on the login node even when a session job is up.
+_SLURM_ONLY = re.compile(r"^\s*(id -u;\s*)?(squeue|sacct|sbatch|scancel|sinfo|sshare|scontrol|sprio|srun --jobid \d+ --overlap)\b")
+
+
+def _cid_of_host(host):
+    return next((cid for cid, c in clusters_cfg().items() if c.get("host") == host or cid == host), None)
+
+
+def compute_only(host):
+    """True for a cluster whose personal paths (/data) are visible only on compute nodes (Babel). Its login node
+    takes light commands (ls, cat, git, Slurm); the desk sends everything else into the session job when one
+    is running, and anything touching /data always goes there."""
+    cid = _cid_of_host(host)
+    return bool(cid and (clusters_cfg().get(cid) or {}).get("compute_only"))
+
+
+def on_compute(host, cmd, shell="bash -c"):
+    """`cmd` wrapped to run inside the cluster's running session job. Raises when there is none."""
+    cid = _cid_of_host(host)
+    gj = gateway_job(cid)
+    if not gj:
+        raise RuntimeError(f"no running session job on {cid}: log in to it on the Compute page "
+                           "(/data is visible only on compute nodes)")
+    return f"srun --jobid {gj} --overlap --ntasks=1 {shell} {shlex.quote(cmd)}"
+
+
+def _needs_compute(cmd):
+    return "/data" in cmd
+
+
+def rsync_remote_args(host, path=""):
+    """Extra rsync arguments so the remote rsync runs inside the session job on a compute-only cluster
+    (a path outside /data may fall back to the login node when no job is running)."""
+    if not compute_only(host):
+        return []
+    gj = gateway_job(_cid_of_host(host))
+    if not gj:
+        if not _needs_compute(path):
+            return []
+        raise RuntimeError(f"no running session job on {_cid_of_host(host)}: log in to it on the Compute page")
+    return ["--rsync-path", f"srun --jobid {gj} --overlap --ntasks=1 --unbuffered rsync"]  # --unbuffered: rsync hangs without it
+
+
 def ssh(host, cmd, timeout=60, inp=None):
-    """Run a quick command over the shared connection. Never opens a new login (BatchMode)."""
+    """Run a quick command over the shared connection. Never opens a new login (BatchMode). On a
+    compute-only cluster a non-Slurm command runs inside the session job when one is running; without one,
+    a light command runs on the login node, and one touching /data fails."""
+    if compute_only(host) and not _SLURM_ONLY.match(cmd):
+        if gateway_job(_cid_of_host(host)):
+            cmd = on_compute(host, cmd)
+        elif _needs_compute(cmd):
+            return 1, "", f"no running session job on {_cid_of_host(host)}: log in to it on the Compute page (/data is visible only on compute nodes)"
     try:
         r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, cmd],
                            capture_output=True, text=True, timeout=timeout, input=inp)
@@ -92,9 +201,7 @@ def open_login(cid):
     sh = (f"clear; printf '\\033]0;Research Desk: log in to {c.get('name', cid)}\\007'; "
           f"echo 'Research Desk: logging in to {c.get('name', cid)} ({host}). Answer the prompts below.'; "
           f"ssh -fN {host} && echo && echo 'Connected. You can close this window.'; exit")
-    osa = ('tell application "Terminal"\nactivate\ndo script "%s"\nend tell'
-           % sh.replace("\\", "\\\\").replace('"', '\\"'))
-    subprocess.run(["osascript", "-e", osa], capture_output=True, text=True, timeout=20)
+    run_in_terminal(sh, f"Research Desk: log in to {c.get('name', cid)}")
     LOGINS[cid] = {"state": "waiting", "t": now()}
 
     def wait():
@@ -212,12 +319,19 @@ def open_terminal(cid):
     host, name = c["host"], c.get("name", cid)
     if not master_ok(host):
         raise ValueError(f"{name} is not connected: log in first")
-    warn = "Login node: light commands only." if cid == "babel" else "Login node: keep it under 30 min CPU; heavy work goes through sbatch."
-    sh = (f"clear; printf '\\033]0;{name} (shared connection)\\007'; echo '{name}: {warn}'; "
-          f"ssh -o BatchMode=yes {host}; exit")
-    osa = ('tell application "Terminal"\nactivate\ndo script "%s"\nend tell'
-           % sh.replace("\\", "\\\\").replace('"', '\\"'))
-    subprocess.run(["osascript", "-e", osa], capture_output=True, text=True, timeout=20)
+    warn = "Login node: keep it under 30 min CPU; heavy work goes through sbatch."
+    gj = gateway_job(cid) if c.get("compute_only") else None
+    if c.get("compute_only") and not gj:
+        warn = "Login node: light commands only (ls, cat, git, Slurm); /data is visible only inside a job."
+    if gj:
+        warn = f"Compute node shell inside session job {gj} (/data is visible here)."
+        remote = shlex.quote(f"srun --jobid {gj} --overlap --ntasks=1 --pty \"${{SHELL:-bash}}\" -l")
+        sh = (f"clear; printf '\\033]0;{name} (compute node)\\007'; echo '{name}: {warn}'; "
+              f"ssh -t -o BatchMode=yes {host} {remote}; exit")
+    else:
+        sh = (f"clear; printf '\\033]0;{name} (shared connection)\\007'; echo '{name}: {warn}'; "
+              f"ssh -o BatchMode=yes {host}; exit")
+    run_in_terminal(sh, f"{name} (shared connection)")
     return {"ok": True}
 
 
@@ -759,10 +873,21 @@ def _mark_unread(key, on):
 
 
 def notify(title, text):
-    """macOS notification; quiet no-op elsewhere."""
+    """Desktop notification (macOS, Windows under WSL, Linux with notify-send); quiet no-op elsewhere."""
+    text = text[:200]
     try:
-        subprocess.Popen(["osascript", "-e", f"display notification {json.dumps(text[:200])} with title {json.dumps(title)}"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if IS_MAC:
+            cmd, env, cwd = ["osascript", "-e", f"display notification {json.dumps(text)} with title {json.dumps(title)}"], None, None
+        elif IS_WSL and shutil.which("powershell.exe"):
+            env = dict(os.environ, RD_TITLE=title, RD_TEXT=text,
+                       WSLENV=":".join(x for x in (os.environ.get("WSLENV"), "RD_TITLE", "RD_TEXT") if x))
+            cmd, cwd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _TOAST], WIN_CWD
+        elif shutil.which("notify-send"):
+            cmd, env, cwd = ["notify-send", title, text], None, None
+        else:
+            return
+        subprocess.Popen(cmd, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
     except OSError:
         pass
 
@@ -1081,7 +1206,10 @@ def refresh_work(proj, wid):
         return False
     host, path = src.split(":", 1)
     d = os.path.join(PROJECTS, proj, "works", wid)
-    args = ["rsync", "-a", "--prune-empty-dirs"]
+    try:
+        args = ["rsync", "-a", "--prune-empty-dirs", *rsync_remote_args(host, path)]
+    except RuntimeError:
+        return False
     for inc in ("results.json", "index.qmd", "runner_report.md", "events.jsonl", "figs/", "figs/*.png", "figs/*.svg"):
         args += ["--include", inc]
     args += ["--exclude", "*", f"{host}:{path}/", d + "/"]
@@ -1265,7 +1393,7 @@ def request_restart():
             time.sleep(1)
         time.sleep(1.5)  # let the last reply reach the page
         log = open(os.path.join(LOCAL, "restart.log"), "a")
-        subprocess.Popen(["/bin/zsh", os.path.join(APP, "desk.sh"), "restart", "quiet"], cwd=APP,
+        subprocess.Popen([shutil.which("zsh") or "/bin/zsh", os.path.join(APP, "desk.sh"), "restart", "quiet"], cwd=APP,
                          stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
     threading.Thread(target=go, daemon=True).start()
     return {"state": "pending", "waiting_for": [k for k, v in RUNNING.items() if v]}
@@ -2028,10 +2156,7 @@ def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=Fa
             remote = (f"mkdir -p \"$HOME/.desk-turns\" && echo $$ > {pidf} && cd {cdto} && "
                       f"CL=$(command -v claude || echo $HOME/.local/bin/claude) && exec $CL " + " ".join(shlex.quote(a) for a in args))
             if (clusters_cfg().get(spec["where"]) or {}).get("gateway"):
-                gj = gateway_job(spec["where"])
-                if not gj:
-                    raise RuntimeError(f"no running session on {spec['where']}: log in to it on the Compute page first")
-                remote = f"srun --jobid {gj} --overlap --ntasks=1 bash -lc {shlex.quote(remote)}"
+                remote = on_compute(host, remote, shell="bash -lc")
             proc = subprocess.Popen(["ssh", "-o", "BatchMode=yes", host, remote], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             PROCS[key] = {"proc": proc, "host": host, "pidf": pidf,
@@ -2314,7 +2439,11 @@ def pull_artifacts(proj, wid):
         return False
     dest = os.path.join(PROJECTS, proj, "works", wid, "artifacts")
     os.makedirs(dest, exist_ok=True)
-    r = subprocess.run(["rsync", "-a", "--delete", f"--max-size={ARTIFACT_MAX}", f"{host}:{folder.rstrip('/')}/artifacts/", dest + "/"],
+    try:
+        extra = rsync_remote_args(host, folder)
+    except RuntimeError:
+        return False
+    r = subprocess.run(["rsync", "-a", "--delete", f"--max-size={ARTIFACT_MAX}", *extra, f"{host}:{folder.rstrip('/')}/artifacts/", dest + "/"],
                        capture_output=True, text=True, timeout=600)
     return r.returncode == 0
 
@@ -2567,7 +2696,7 @@ def archive_chat(key):
 # ---------------------------------------------------------------- new projects and tasks
 
 GH_OWNER = site().get("github_owner", "")
-CLONE_ON = ["delta", "babel"]  # Delta and DeltaAI share /work (one clone serves both); Babel's copy is in home
+CLONE_ON = ["delta", "babel"]  # Delta and DeltaAI share /work (one clone serves both); Babel's is under its root, made inside the session job
 TASKS = os.path.join(LOCAL, "tasks")
 os.makedirs(TASKS, exist_ok=True)
 PROJECT_GITIGNORE = """# Work outputs stay on the cluster; the repo holds numbers, figures and pointers.

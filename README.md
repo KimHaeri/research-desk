@@ -2,7 +2,7 @@
 
 A local project manager for research that runs on several Slurm clusters: one page, a small Python server (standard library only) and Claude Code agents (orchestrator, RQ chats, workers on the clusters, compute, builder).
 
-Copy `config/site.example.json` to `config/site.json` and `config/clusters.example.json` to `config/clusters.json`, fill in your details, then `./desk.sh start`. How it fits together: [`docs/STRUCTURE.md`](docs/STRUCTURE.md).
+Copy `config/site.example.json` to `config/site.json` and `config/clusters.example.json` to `config/clusters.json`, fill in your details, then `./desk.sh start`. Runs on macOS, Linux and WSL (needs `python3`, `zsh`, `lsof`, `ssh`, `claude`); the shared connection needs `ControlMaster auto` + `ControlPersist` in `~/.ssh/config` for each cluster host. How it fits together: [`docs/STRUCTURE.md`](docs/STRUCTURE.md).
 
 ---
 
@@ -27,7 +27,8 @@ Agents are Claude Code sessions run one turn at a time (`claude -p --resume`): o
 and builder locally; each worker where its work folder is (`work.json` → `agent.where`/`cwd`),
 started over the shared SSH connection. Nothing long-lived runs on a cluster.
 
-Cluster cards: Log in (Terminal.app runs `ssh -fN`, user answers Duo), Terminal and VS Code
+Cluster cards: Log in (a terminal window runs `ssh -fN`, user answers Duo: Terminal.app on macOS,
+Windows Terminal under WSL, the desktop's terminal on Linux), Terminal and VS Code
 (`vscode://vscode-remote/ssh-remote+<host><path>`) over the shared connection. Work cards link
 their code repo and folder in VS Code. Babel VS Code waits for the gateway job.
 

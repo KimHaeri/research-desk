@@ -1,59 +1,224 @@
 {
-  "_what": "One entry per cluster. The compute agent and runner read this; the compute agent may edit it (envs, limits) and says so in its chat.",
-  "clusters": {
-    "delta": {
-      "name": "Delta", "host": "delta", "hw": "A100 · A40 · CPU", "arch": "x86_64",
-      "root": "/path/to/cluster/root", "fs_shared_with": ["deltaai"],
-      "accounts": {"gpu": "<delta-gpu-account>", "cpu": "<allocation>-delta-cpu"},
-      "usage_cmd": "accounts", "quota_cmd": "quota",
-      "limits": {"cpu-interactive": 1, "gpuA100x4-interactive": 1, "gpuA40x4-interactive": 1, "gpuA100x8-interactive": 1,
-                 "interactive_note": "One interactive job per user across ALL *-interactive partitions (user, 2026-12-09), not one per partition. Interactive max 1h, MaxNodes 4. QoS MaxSubmitPU=1: an array (even %1) or a second pending job is rejected (QOSMaxSubmitJobPerUserLimit), so many short GPU jobs go into the gpuq hold queue instead."},
-      "partitions": {"cpu": {"gpus": 0}, "gpuA40x4": {"gpu": "A40 48GB"}, "gpuA100x4": {"gpu": "A100 40GB"}, "gpuA100x8": {"gpu": "A100 80GB"},
-                     "gpuA100x4-preempt": {"gpu": "A100 40GB", "preempt": true}, "gpuA40x4-preempt": {"gpu": "A40 48GB", "preempt": true}},
-      "login_rules": "Login nodes kill anything past 30 min CPU time or 7 days wall clock. Real work goes through sbatch.",
-      "envs": {
-        "espnet_delta": {"activate": "export PATH=/work/nvme/<allocation>/<user>/venv/espnet_delta/bin:$PATH", "for": "espnet2/espnet3 training and decoding; espnet itself via PYTHONPATH=<espnet worktree>", "note": "conda env, not a venv: no bin/activate (found 2026-12-10); prepend bin/ to PATH or call bin/python directly"},
-        "yodas_clean": {"activate": "source /work/nvme/<allocation>/<user>/venv/yodas_clean/bin/activate", "for": "YODAS cleaning pipeline (egs3/yodas-clean)"},
-        "nemo_tdt": {"activate": "source /work/nvme/<allocation>/<user>/venv/nemo_tdt/bin/activate", "for": "NeMo Parakeet-TDT decoding"},
-        "sctk_delta": {"activate": "export PATH=/work/nvme/<allocation>/<user>/venv/sctk_delta/bin:$PATH", "for": "sclite scoring"},
-        "vllm": {"activate": "source /work/nvme/<allocation>/<user>/venv/vllm/bin/activate", "for": "LLM inference"}
-      },
-      "common_env": {"HF_HOME": "/path/to/cluster/root/.cache/huggingface", "TOKENIZERS_PARALLELISM": "false"}
+ "_what": "One entry per cluster. Copy to config/clusters.json (git-ignored) and fill in your details. Partition, QoS and account names belong only in that copy, never in tracked files. The compute agent reads it and may edit it (envs, limits).",
+ "clusters": {
+  "delta": {
+   "name": "Delta",
+   "host": "delta",
+   "hw": "A100 · A40 · CPU",
+   "arch": "x86_64",
+   "root": "/path/to/cluster/root",
+   "fs_shared_with": [
+    "deltaai"
+   ],
+   "accounts": {
+    "gpu": "<delta-gpu-account>",
+    "cpu": "<allocation>-delta-cpu"
+   },
+   "usage_cmd": "accounts",
+   "quota_cmd": "quota",
+   "limits": {
+    "cpu-interactive": 1,
+    "gpuA100x4-interactive": 1,
+    "gpuA40x4-interactive": 1,
+    "gpuA100x8-interactive": 1,
+    "gpuH200x8-interactive": 1,
+    "interactive_note": "Interactive partitions max 1h; how many interactive jobs per user, and across which partitions."
+   },
+   "partitions": {
+    "cpu": {
+     "gpus": 0,
+     "max_time": "2-00:00:00"
     },
-    "deltaai": {
-      "name": "DeltaAI", "host": "dtai", "hw": "GH200", "arch": "aarch64",
-      "root": "/path/to/cluster/root", "fs_shared_with": ["delta"],
-      "accounts": {"gpu": "<deltaai-gpu-account>"},
-      "usage_cmd": "accounts", "quota_cmd": "quota",
-      "limits": {"ghx4-interactive": 1, "interactive_note": "One interactive job per user (user, 2026-12-09). ghx4-interactive max 2h, 2 nodes."},
-      "partitions": {"ghx4": {"gpu": "GH200 120GB (nvidia-smi, 2026-12-07)", "max_time": "2-00:00:00", "nodes": 150, "gpus_per_node": 4, "node_mem": "485760M usable, 288 CPUs (2026-12-07 sinfo: all nodes this size)", "gres": "gpu:nvidia_gh200_120gb:4"},
-                     "ghx4-interactive": {"gpu": "GH200 120GB", "max_time": "02:00:00", "max_nodes": 2}},
-      "billing": {"flags": "MAX_TRES (per node, the largest of cpu/mem/gpu is charged)", "weights": "GPU=1000, CPU=13.89, Mem=9.06/GB",
-                  "free_per_gpu": "up to 72 CPUs and ~110GB mem per GPU cost nothing extra; more mem raises the charge (--mem=0 on an 870G node ~1.9x)"},
-      "login_rules": "Same NCSA rules as Delta. Compute nodes cannot ssh to the DeltaAI login node.",
-      "envs": {
-        "espnet_dtai": {"activate": "source /work/nvme/<allocation>/<user>/venv/espnet_dtai/bin/activate", "for": "espnet training on aarch64 (x86 venvs do not run here)"}
-      },
-      "common_env": {"HF_HOME": "/path/to/cluster/root/.cache/huggingface"}
+    "cpu-preempt": {
+     "gpus": 0,
+     "preempt": true,
+     "max_time": "2-00:00:00"
     },
-    "babel": {
-      "name": "Babel", "host": "babel", "hw": "A6000 · L40S · A100", "arch": "x86_64",
-      "root": "/path/to/babel/data", "fs_shared_with": [],
-      "accounts": {"gpu": "<babel-account>"},
-      "usage_cmd": "sshare -U -u <user>", "quota_cmd": null,
-      "limits": {"user_cap_gpus_running": 8, "user_cap_note": "User's own cap (2026-12-07), not a Slurm limit: at most 8 GPUs running at once across all our Babel jobs, gateway included. Checked before each submit."},
-      "partitions": {"general": {"gpu": "mixed", "max_time": "2-00:00:00"}, "preempt": {"gpu": "mixed", "preempt": true, "qos": "preempt_qos", "max_time": "31-00:00:00"},
-                     "preempt (CPU-only)": {"gpus": 0, "preempt": true, "qos": "preempt_cpu_qos", "note": "found 2026-12-09 in exp-012 pass2 job: -p preempt -q preempt_cpu_qos -c 32 --mem=64G --requeue works without a GPU"}},
-      "login_rules": "Light commands only on the login node (ls, cat, git, squeue). /data is visible only inside a job: anything touching it, and anything heavy, runs through the gateway job (sbatch sleep + srun --jobid --overlap). 'general' needs at least one GPU.",
-      "github": "~/.ssh/id_ed25519 (SHA256:x/ly2/xzQK...) is on GitHub account <github-user> as an account key (2026-12-09): git over ssh works from Babel login and compute nodes (shared /home).",
-      "gateway": {"sbatch": "--partition=preempt --qos=preempt_qos --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=12:00:00 --job-name=desk-gateway --output=/dev/null", "note": "No CPU-only partition is open to us; the gateway asks for the smallest preemptible GPU slot. Confirm with the user before relying on it."},
-      "envs": {},
-      "envs_note": "Not discovered yet: they live under /data, visible only through the gateway. exp-012 used python 3.12, torch 2.11.0+cu128, editable <github-user>/espnet at egs3/yodas-clean.",
-      "common_env": {}
+    "gpuA40x4": {
+     "gpu": "A40 48GB",
+     "max_time": "2-00:00:00",
+     "gpus_per_node": 4
     },
-    "psc": {
-      "name": "PSC", "host": "psc", "hw": "Bridges-2 V100", "arch": "x86_64",
-      "root": null, "disabled": "under maintenance", "accounts": {}, "limits": {}, "partitions": {}, "envs": {}
+    "gpuA100x4": {
+     "gpu": "A100 40GB",
+     "max_time": "2-00:00:00",
+     "gpus_per_node": 4
+    },
+    "gpuA100x8": {
+     "gpu": "A100 80GB",
+     "max_time": "2-00:00:00",
+     "gpus_per_node": 8
+    },
+    "gpuH200x8": {
+     "gpu": "H200",
+     "max_time": "2-00:00:00",
+     "gpus_per_node": 8
+    },
+    "gpuMI100x8": {
+     "gpu": "AMD MI100 (ROCm)",
+     "max_time": "2-00:00:00",
+     "gpus_per_node": 8
+    },
+    "gpuA100x4-preempt": {
+     "gpu": "A100 40GB",
+     "preempt": true
+    },
+    "gpuA40x4-preempt": {
+     "gpu": "A40 48GB",
+     "preempt": true
     }
+   },
+   "login_rules": "Login nodes kill anything past 30 min CPU time or 7 days wall clock. Real work goes through sbatch.",
+   "envs": {
+    "<env-name>": {
+     "activate": "source /work/nvme/<allocation>/<user>/venv/<env-name>/bin/activate",
+     "for": "<what it is used for>"
+    },
+    "<conda-env-name>": {
+     "activate": "export PATH=/work/nvme/<allocation>/<user>/envs/<conda-env-name>/bin:$PATH",
+     "for": "<what it is used for>",
+     "note": "<optional: quirks, e.g. a conda env without bin/activate>"
+    }
+   },
+   "common_env": {
+    "HF_HOME": "<root>/.cache/huggingface"
+   },
+   "standing_approvals": [
+    "<date>: <what may run without asking: account, partition, size, time>"
+   ],
+   "public_partitions": true
+  },
+  "deltaai": {
+   "name": "DeltaAI",
+   "host": "dtai",
+   "hw": "GH200",
+   "arch": "aarch64",
+   "root": "/path/to/cluster/root",
+   "fs_shared_with": [
+    "delta"
+   ],
+   "accounts": {
+    "gpu": "<deltaai-gpu-account>"
+   },
+   "usage_cmd": "accounts",
+   "quota_cmd": "quota",
+   "limits": {
+    "ghx4-interactive": 1,
+    "interactive_note": "One interactive job per user. ghx4-interactive max 2h, 2 nodes."
+   },
+   "partitions": {
+    "ghx4": {
+     "gpu": "GH200 120GB",
+     "max_time": "2-00:00:00",
+     "nodes": 150,
+     "gpus_per_node": 4,
+     "gres": "gpu:nvidia_gh200_120gb:4"
+    },
+    "ghx4-interactive": {
+     "gpu": "GH200 120GB",
+     "max_time": "02:00:00",
+     "max_nodes": 2
+    },
+    "test": {
+     "gpu": "GH200 120GB",
+     "max_time": "02:00:00",
+     "nodes": 2
+    }
+   },
+   "billing": {
+    "flags": "MAX_TRES (per node, the largest of cpu/mem/gpu is charged)",
+    "weights": "GPU=1000, CPU=13.89, Mem=9.06/GB",
+    "free_per_gpu": "up to 72 CPUs and ~110GB mem per GPU cost nothing extra; more mem raises the charge (--mem=0 on an 870G node ~1.9x)"
+   },
+   "login_rules": "Same NCSA rules as Delta. Compute nodes cannot ssh to the DeltaAI login node.",
+   "envs": {
+    "<env-name>": {
+     "activate": "source /work/nvme/<allocation>/<user>/venv/<env-name>/bin/activate",
+     "for": "<what it is used for (aarch64 build)>"
+    }
+   },
+   "common_env": {
+    "HF_HOME": "<root>/.cache/huggingface"
+   },
+   "standing_approvals": [
+    "<date>: <what may run without asking>"
+   ],
+   "public_partitions": true
+  },
+  "babel": {
+   "name": "Babel",
+   "host": "babel",
+   "hw": "A6000 · L40S · A100",
+   "arch": "x86_64",
+   "root": "/path/to/babel/user_data",
+   "fs_shared_with": [],
+   "accounts": {
+    "gpu": "<babel-account>"
+   },
+   "usage_cmd": "sshare -U -u <user>",
+   "quota_cmd": null,
+   "limits": {
+    "<gpu-qos>": "<per-user GPU and job limits of the QoS>"
+   },
+   "partitions": {
+    "<gpu-partition>": {
+     "gpu": "mixed",
+     "qos": "<qos>",
+     "max_time": "2-00:00:00"
+    },
+    "<preempt-partition>": {
+     "gpu": "mixed",
+     "preempt": true,
+     "qos": "<preempt-qos>"
+    },
+    "<cpu-partition>": {
+     "gpus": 0,
+     "qos": "<cpu-qos>"
+    }
+   },
+   "login_rules": "Login node: light commands only (ls, cat, git, Slurm). /data is visible only inside a job (the desk-gateway session job).",
+   "github": "~/.ssh/id_ed25519 (SHA256:x/ly2/xzQK...) is on GitHub account <github-user> as an account key (2026-12-09): git over ssh works from Babel login and compute nodes (shared /home).",
+   "gateway": {
+    "sbatch": "--partition=<cpu-partition> --qos=<cpu-qos> --gres=gpu:0 --cpus-per-task=2 --mem=32G --time=12:00:00 --job-name=desk-gateway --output=/dev/null",
+    "note": "The session job Babel agent turns and /data reads run in."
+   },
+   "envs": {
+    "<env-name>": {
+     "activate": "source <root>/venv/<env-name>/bin/activate",
+     "for": "<what it is used for>"
+    }
+   },
+   "common_env": {},
+   "compute_only": true,
+   "standing_approvals": [
+    "<date>: <what may run without asking>"
+   ],
+   "gpu_partition": {
+    "partition": "<gpu-partition>",
+    "qos": "<qos>",
+    "interactive_fallback": {
+     "partition": "<preempt-partition>",
+     "qos": "<preempt-qos>"
+    },
+    "note": "The only partition Babel GPU jobs go to; the fallback only for an interactive GPU job it cannot give."
+   },
+   "cpu_partition": {
+    "partition": "<cpu-partition>",
+    "qos": "<cpu-qos>",
+    "note": "The only partition Babel CPU-only jobs go to."
+   }
+  },
+  "psc": {
+   "name": "PSC",
+   "host": "psc",
+   "hw": "Bridges-2 V100",
+   "arch": "x86_64",
+   "root": null,
+   "disabled": "under maintenance",
+   "accounts": {},
+   "limits": {},
+   "partitions": {},
+   "envs": {}
   }
+ }
 }

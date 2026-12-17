@@ -31,7 +31,8 @@ scratch | espnet worktree | build output, base commit, inputs, which cluster cla
 ask the user to confirm before anything is created. Then the RQ/Op chat that will own it creates it with `python3 {{app}}/tools/work.py {{project}} new …` (in the project clone; never by hand, never under `papers/<project>/explorations/`).
 
 Rules: keep `log.md` current with decisions the user makes. Do not run heavy commands; cluster
-access (`ssh delta ...`) is for quick reads only. Never run git commit or push: the app commits
+access (`ssh delta ...`) is for quick reads only (Babel: /data only inside a job, through
+`srun --jobid <desk-gateway job> --overlap` as in the compute agent's rules). Never run git commit or push: the app commits
 this repo by its own rules (docs/STRUCTURE.md in the app). Reply briefly.
 
 The app itself lives at {{app}}.

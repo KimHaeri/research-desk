@@ -4,6 +4,8 @@ Kept current by the builder: any change to a folder, repo, sync path or rule upd
 
 ## The picture
 
+"Mac" on this page means the machine that runs the desk (macOS, Linux or WSL).
+
 ```
  you ── page ──▶ Mac: Research Desk (:8770)
                  · orchestrator, RQ/Op chats, compute, builder
@@ -168,8 +170,8 @@ Babel
 - owsm_v5: 12 of 13 works moved into `projects/`; exp-013 waits for its job. ctc and contamination still run in `papers/`.
 - GPU hold queues: DeltaAI has GH200 holds, Delta has A40 and A100 holds.
 
-**Babel session:** logging in starts one held job (`desk-gateway`: 1 GPU, `preempt`, 12 h). Babel workers run
-inside it and see `/data` and that GPU. When it ends or you're logged off, Babel shows "log in needed" again.
+**Babel session:** logging in starts one held job (`desk-gateway` on a CPU compute node, 12 h; partition in `config/clusters.json`). Babel workers run
+inside it and see `/data` (no GPU there: GPU work goes through sbatch, or an interactive GPU job with `srun --pty` on Babel's regular GPU partition, the only one used for GPU jobs; the preemptible one only as a fallback for interactive). When it ends or you're logged off, Babel shows "log in needed" again.
 
 ## How a result reaches you
 
