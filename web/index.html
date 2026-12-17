@@ -722,8 +722,15 @@ function renderRefs(fresh) {
 async function resolveRef(id, on) { const r = await api('/api/ref', { project: S.proj, op: 'resolve', id, on }); if (r.error) return alert(r.error); loadRefs(); }
 async function delRef(id) { if (!confirm('Remove this reference?')) return; await api('/api/ref', { project: S.proj, op: 'delete', id }); loadRefs(); }
 function splitView(left) {
-  $('#view').innerHTML = `<div class="content split" style="${S.chatw ? '--chatw:' + S.chatw : ''}"><section class="col" id="pcol">${left}</section>
+  // Redrawing the left panel must not rebuild the chat: if the split is already there, only the left column is
+  // replaced and the chat element (with its message box, cursor and open folds) stays as it is.
+  const pcol = $('#pcol'), chat = $('#mainchat');
+  if (pcol && chat && pcol.closest('.split') && chat.closest('.split') === pcol.closest('.split')) {
+    pcol.innerHTML = left;
+  } else {
+    $('#view').innerHTML = `<div class="content split" style="${S.chatw ? '--chatw:' + S.chatw : ''}"><section class="col" id="pcol">${left}</section>
     <div class="splitter" title="Drag to resize the chat" onmousedown="startSplit(event)"></div><section class="card chat" id="mainchat"></section></div>`;
+  }
   const top = S.pcolTop || 0; fitPanes(); $('#pcol').scrollTop = top; $('#pcol').onscroll = (e) => (S.pcolTop = e.target.scrollTop);
   renderChat($('#mainchat'), S.chatKey, true);
   if (S.open) fillWork(S.open);
