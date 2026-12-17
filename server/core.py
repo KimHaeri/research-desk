@@ -2096,6 +2096,17 @@ def _compose(text, attachments):
     return "\n\n".join(parts) + "\n\n" + text
 
 
+# Variables a Claude Code session (CLI, desktop app, SDK) sets for its own children. When the desk is started
+# from inside such a session they would leak into the agents' `claude` and tie their login to that session
+# (e.g. "OAuth session expired and could not be refreshed"); agents use this computer's own `claude` login.
+_SESSION_ENV = ("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_SSH_", "CLAUDE_AGENT_SDK_", "CLAUDE_PID", "CLAUDE_EFFORT",
+                "CLAUDE_PREVIEW_")
+
+
+def agent_env():
+    return {k: v for k, v in os.environ.items() if not k.startswith(_SESSION_ENV)}
+
+
 def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=False, origin=None):
     origin = origin if (frm and origin) else (frm if frm else key)
     ORIGIN_OF[key] = origin
@@ -2141,7 +2152,7 @@ def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=Fa
     if sid and seen != ph:
         prompt = ("[Research Desk updated your role instructions. They replace the earlier ones from here on:]\n"
                   "<updated-instructions>\n" + spec["prompt"].strip() + "\n</updated-instructions>\n\n" + prompt)
-    env = dict(os.environ, DESK_AGENT=key, DESK_DEPTH=str(depth), DESK_URL="http://127.0.0.1:" + os.environ.get("DESK_PORT", "8770"))
+    env = dict(agent_env(), DESK_AGENT=key, DESK_DEPTH=str(depth), DESK_URL="http://127.0.0.1:" + os.environ.get("DESK_PORT", "8770"))
     partial = {"t": now(), "role": "assistant", "text": "", "partial": True}
     try:
         if spec["where"] == "local":
