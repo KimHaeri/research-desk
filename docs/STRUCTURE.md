@@ -18,6 +18,8 @@ Kept current by the builder: any change to a folder, repo, sync path or rule upd
 ```
 
 - Every cluster command goes from the desk over the shared connection. Clusters never talk to each other.
+- That one connection carries about ten sessions at once (the login node's `MaxSessions`): an agent turn holds
+  one for its whole turn, so quick commands take at most 3 per cluster, wait for a slot, and retry a refusal.
 - Projects and code move between machines only through GitHub.
 
 ## Agents and who talks to whom
@@ -102,6 +104,8 @@ New work: the RQ/Op chat runs (after your yes)
 `work.py <p> new <slug> --short "…" --in rq1 [--on delta|babel] [--kind pr] [--cwd <worktree>]`
 → `<clone>/works/exp-NNN-<slug>/` on that cluster → pushed → pulled on the desk → attached to the RQ/Op.
 Never by hand, never in `papers/…/explorations/`.
+`NNN` is picked on the cluster, inside the clone's lock and after its pull, so two chats creating a work at the
+same moment can't take the same number.
 If the desk's pull fails, the answer names the work and says it is already made on the cluster: never run
 `new` again (that makes a second work), fix the sync, then `rq.py <p> attach <rq> <id>`.
 

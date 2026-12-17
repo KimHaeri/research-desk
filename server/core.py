@@ -163,6 +163,20 @@ def rsync_remote_args(host, path=""):
     return ["--rsync-path", f"srun --jobid {gj} --overlap --ntasks=1 --unbuffered rsync"]  # --unbuffered: rsync hangs without it
 
 
+# The shared connection carries every session at once and the login node's sshd allows only about ten
+# (MaxSessions): agent turns hold one each for their whole turn, plus terminals and VS Code. Quick commands
+# take at most QUICK_SESSIONS of them per host and wait for a slot, and a refusal is retried: with several
+# chats working at once the clusters answered "Session open refused by peer" and syncs failed.
+QUICK_SESSIONS = 3
+_quick = {}
+_REFUSED = re.compile(r"Session open refused|open failed: administratively prohibited|channel \d+: open failed")
+
+
+def _quick_slot(host):
+    with _lock:
+        return _quick.setdefault(host, threading.BoundedSemaphore(QUICK_SESSIONS))
+
+
 def ssh(host, cmd, timeout=60, inp=None):
     """Run a quick command over the shared connection. Never opens a new login (BatchMode). On a
     compute-only cluster a non-Slurm command runs inside the session job when one is running; without one,
@@ -172,12 +186,18 @@ def ssh(host, cmd, timeout=60, inp=None):
             cmd = on_compute(host, cmd)
         elif _needs_compute(cmd):
             return 1, "", f"no running session job on {_cid_of_host(host)}: log in to it on the Compute page (/data is visible only on compute nodes)"
-    try:
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, cmd],
-                           capture_output=True, text=True, timeout=timeout, input=inp)
-        return r.returncode, r.stdout, r.stderr
-    except subprocess.TimeoutExpired:
-        return 124, "", "timed out"
+    for attempt in range(3):
+        with _quick_slot(host):
+            try:
+                r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, cmd],
+                                   capture_output=True, text=True, timeout=timeout, input=inp)
+            except subprocess.TimeoutExpired:
+                return 124, "", "timed out"
+        if r.returncode == 0 or not _REFUSED.search(r.stderr or ""):
+            return r.returncode, r.stdout, r.stderr
+        time.sleep(1.5 * (attempt + 1))
+    return r.returncode, r.stdout, (r.stderr or "") + (
+        f"\n(the shared connection to {host} refused a new session three times: too many open sessions)")
 
 
 
@@ -2627,24 +2647,35 @@ def new_work(proj, slug, short, title="", question="", rq=None, where="delta", c
         except ValueError as e:
             return {"error": str(e)}
     olds = {os.path.dirname((w.get("imported_from") or "").split(":", 1)[-1]) for w in load_works(proj) if ":" in (w.get("imported_from") or "")}
-    rc, out, _ = ssh(host, "ls -1 " + " ".join(shlex.quote(d) for d in [f"{clone}/works", *olds] if d) + " 2>/dev/null", timeout=30)
-    nums = [int(m.group(1)) for x in [w["id"] for w in load_works(proj)] + out.split() for m in [re.match(r"exp-(\d+)", x)] if m]
-    wid = f"exp-{max(nums or [0]) + 1:03d}-{slug}"
-    dest = f"{clone}/works/{wid}"
-    agent = {"where": where, "cwd": cwd or dest, **({"folder": dest} if cwd and cwd.rstrip("/") != dest else {})}
-    w = {"id": wid, "short": short, "title": title or short, "question": question, "status": "planned",
+    # The number is picked on the cluster, inside the clone lock and after its pull, from the clone's own works
+    # (plus the old papers folders) and a floor from the desk: two chats creating a work at the same time used to
+    # read the same highest number and both take it (two exp-004, two exp-012). The id goes into work.json for
+    # __WID__, so the file is written only once the number is settled.
+    cwd_t = cwd or f"{clone}/works/__WID__"
+    agent = {"where": where, "cwd": cwd_t, **({"folder": f"{clone}/works/__WID__"} if cwd_t.rstrip("/") != f"{clone}/works/__WID__" else {})}
+    w = {"id": "__WID__", "short": short, "title": title or short, "question": question, "status": "planned",
          **({"kind": kind} if kind else {}), **({"plan": plan} if plan else {}), "agent": agent, "code": [], "jobs": [], "created": now()}
     with _sync_lock("mac:" + proj):
-        mac_sync(proj)
+        mac_sync(proj)  # pull first, so works made on another cluster count towards the floor
+        floor = max([int(m.group(1)) for x in [x["id"] for x in load_works(proj)] for m in [re.match(r"exp-(\d+)", x)] if m] or [0])
+        dirs = " ".join(shlex.quote(d) for d in [f"{clone}/works", *olds] if d)
         script = f"""{_clone_lock(clone)}set -e
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes'
-git -C {shlex.quote(clone)} pull -q --no-rebase --no-edit
-mkdir -p {shlex.quote(dest)}/scripts && touch {shlex.quote(dest)}/scripts/.keep
-cat > {shlex.quote(dest)}/work.json
-echo MADE"""
+cd {shlex.quote(clone)}
+git pull -q --no-rebase --no-edit
+n=$(ls -1 {dirs} 2>/dev/null | sed -n 's/^exp-0*\\([0-9][0-9]*\\)-.*/\\1/p' | sort -n | tail -1)
+n=${{n:-0}}; if [ "$n" -lt {floor} ]; then n={floor}; fi
+wid=$(printf 'exp-%03d-{slug}' $((n + 1)))
+mkdir -p "works/$wid/scripts" && touch "works/$wid/scripts/.keep"
+sed "s|__WID__|$wid|g" > "works/$wid/work.json"
+echo "MADE $wid" """
         rc, out, err = ssh(host, script, timeout=120, inp=json.dumps(w, indent=1))
-        if "MADE" not in out:
+        m = re.search(r"MADE (exp-\d+-\S+)", out)
+        if not m:
             return {"error": (err or out).strip()[-400:]}
+        wid = m.group(1)
+        dest = f"{clone}/works/{wid}"
+        agent = {k: v.replace("__WID__", wid) if isinstance(v, str) else v for k, v in agent.items()}
         pushed = cluster_sync(proj, where, f"{wid}: new work", force=(f"works/{wid}/work.json", f"works/{wid}/scripts/.keep"))
         pulled = mac_sync(proj)
     if not os.path.isdir(os.path.join(PROJECTS, proj, "works", wid)):

@@ -10,9 +10,16 @@ What was decided, newest first. One line each, with the date.
   so every desk pull failed silently and no new work ever reached the desk.)
 - **`work.py new` never hides a failed desk pull:** it answers with the work id, says the work is already made
   on the cluster and must not be created again, and points at `rq.py <p> attach`.
+- **The work number is picked on the cluster**, inside the clone's lock and after its pull (the desk only
+  passes a floor), so two chats creating a work at the same moment can't take the same number.
+- **Quick cluster commands take at most 3 sessions per cluster** and retry a refusal: the shared connection
+  carries about ten sessions (sshd `MaxSessions`) and agent turns hold one each, so syncs were refused.
 
 ## Open
 
 - A failed project sync is only visible in the "last sync" column; it could use a clearer mark on the page.
-- Duplicate works from before the fix: `exp-002-sortformer-vs-eend` retired into `exp-001-sortformer-vs-eend`
-  (2026-12-17); `exp-004-eval-protocol` is a duplicate of `exp-011-eval-protocol` and still waits for op3's call.
+- Ids with a number that was given twice, from before the fix: `exp-004-eval-protocol` / `exp-004-full-vs-block`,
+  `exp-012-attractor-detach` / `exp-012-multisd-data`, `exp-013-icsi-openyap-fix` / `exp-013-lr-dropout-size-sweep`.
+  They work (the ids differ) but read confusingly; renaming would move folders on the cluster.
+- `exp-004-eval-protocol` (duplicate of `exp-011-eval-protocol`) waits for the user's yes to be retired;
+  `exp-002-sortformer-vs-eend` was retired into `exp-001-sortformer-vs-eend` (2026-12-17).
