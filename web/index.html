@@ -196,7 +196,7 @@ details.round{margin:6px 0;border-left:2px solid #E5E7EB;padding-left:8px}detail
 .pill.lv-work{border-color:#D1D5DB;color:#4B5563}.pill.lv-work.on{background:#6B7280;border-color:#6B7280;color:#fff}
 .pill.offer{border-style:dashed;background:transparent}
 .ref{font-weight:600;border-radius:4px;padding:0 4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}.ref-rq{color:#2F4FB5;background:#EEF2FE}.ref-op{color:#0B7A6E;background:#E6F6F3}.ref-work{color:#374151;background:#F1F2F4}
-.idlist{margin:2px 0 6px;padding-left:20px;line-height:1.5}.idlist li{margin:2px 0}.idacts{font-size:12px;white-space:nowrap}.idact{color:#6B7280}.idact.go{color:#2F4FB5}.idnote{display:none;margin:2px 0 4px}.shownote .idnote{display:block}.idgrp{font-weight:600;font-size:13px;margin:6px 2px 0}
+.idcard{border:1px solid var(--line);border-left:3px solid #F2C94C;border-radius:10px;padding:11px 14px;margin:10px 0;background:#fff;display:flex;flex-direction:column;gap:6px}.refgrp .idcard{margin-left:14px}.idq{font-weight:600;font-size:14px;line-height:1.45;color:#1F2A44;overflow-wrap:anywhere}.idmeta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.idnotes{background:#F7F8FA;border-radius:6px;padding:5px 10px;font-size:13px}.idnotes>summary{cursor:pointer;font-size:12.5px;color:#4B5563;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.idnotes[open]>summary .idprev{display:none}.idnotes .md{margin-top:6px;line-height:1.55}.idfoot{display:flex;gap:6px;justify-content:flex-end}.idfoot .btn{font-size:12px;padding:3px 10px}.idfoot .btn.go{background:var(--blue);border-color:var(--blue)}.idfoot .btn:not(.go){color:var(--muted)}
 .chiprow{display:flex;gap:6px;flex-wrap:wrap;padding:2px 2px}.wchip{display:inline-flex;align-items:center;gap:4px;font-size:12px}.wchip.on{border-color:var(--blue);background:#EEF2FE}
 .donerow>summary{cursor:pointer;font-size:12px;color:var(--muted);padding:4px 6px}.donerow[open]>summary{margin-bottom:6px}
 .opgrp{border:1px solid var(--line);border-radius:8px;padding:6px;background:#FAFBFC;display:flex;flex-direction:column;gap:6px}.ophead{cursor:pointer;padding:4px 6px;font-size:13px}
@@ -808,17 +808,23 @@ function renderIdeas() {
   splitView(`<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:14px;display:flex;align-items:center;gap:6px">Ideas</h2><span class="hint">ask the orchestrator to add one</span></div>${ideasHTML()}`);
 }
 function ideasHTML() {
-  // Plain text lists. Ideas have no chat: promoting one makes it an RQ (with its chat); a work idea is sent to its RQ/Op chat.
+  // One card per idea. Ideas have no chat: promoting one makes it an RQ (with its chat); a work idea is sent to its RQ/Op chat.
   const ideas = rqsOf('idea'), rqIdeas = ideas.filter((r) => !r.parent), workIdeas = ideas.filter((r) => r.parent);
-  const act = (lab, js, go) => `<a href="#" class="idact ${go ? 'go' : ''}" onclick="${js};return false">${lab}</a>`;
-  const drop = (r) => act('drop', `rqApi({op:'set',id:'${r.id}',status:'dropped'}).then(render)`);
-  const promote = (r) => act('promote to RQ', `rqApi({op:'set',id:'${r.id}',status:'open'}).then(()=>{S.tab='works';S.openRq='${r.id}';S.chatKey='rq:${S.proj}:${r.id}';render();refreshChat(S.chatKey)})`, 1);
-  const line = (r, a) => `<li title="${esc((r.created || '').slice(0, 10))}${r.from ? ' · from ' + esc(r.from) : ''}">${esc(r.question)} <span class="idacts">${r.notes ? `<a href="#" class="idact" onclick="this.closest('li').classList.toggle('shownote');return false">notes</a> · ` : ''}${a} · ${drop(r)}</span>${r.notes ? `<div class="hint idnote">${esc(r.notes)}</div>` : ''}</li>`;
+  const btn = (lab, js, go) => `<button class="btn ${go ? 'go' : ''}" onclick="${js}">${lab}</button>`;
+  const drop = (r) => btn('Drop', `rqApi({op:'set',id:'${r.id}',status:'dropped'}).then(render)`);
+  const promote = (r) => btn('Promote to RQ', `rqApi({op:'set',id:'${r.id}',status:'open'}).then(()=>{S.tab='works';S.openRq='${r.id}';S.chatKey='rq:${S.proj}:${r.id}';render();refreshChat(S.chatKey)})`, 1);
+  const card = (r, a) => {
+    const meta = [r.created ? 'added ' + esc(r.created.slice(0, 10)) : '', r.from ? 'from ' + esc(r.from) : ''].filter(Boolean).join(' · ');
+    const first = (r.notes || '').split('\n').find((l) => l.trim()) || '';
+    return `<div class="idcard"><div class="idq">${esc(r.question)}</div>${meta ? `<div class="idmeta">${meta}</div>` : ''}
+      ${r.notes ? `<details class="idnotes"><summary><b>Notes</b> <span class="idprev">${esc(first.length > 90 ? first.slice(0, 88) + '…' : first)}</span></summary><div class="md">${md(r.notes, '/files/' + S.proj)}</div></details>` : ''}
+      <div class="idfoot">${a}${drop(r)}</div></div>`;
+  };
   const groups = [...new Set(workIdeas.map((r) => r.parent))];
-  return `<div class="sec">New research questions</div>
-    ${rqIdeas.length ? `<ul class="idlist">${rqIdeas.map((r) => line(r, promote(r))).join('')}</ul>` : '<div class="hint">None.</div>'}
-    <div class="sec">Work ideas <span class="hint">inside an existing RQ or Op</span></div>
-    ${groups.map((g) => `<div class="idgrp">${esc(itemName(itemById(g)) || g)}</div><ul class="idlist">${workIdeas.filter((r) => r.parent === g).map((r) => line(r, act('plan it there', `sendIdea('${r.id}')`, 1))).join('')}</ul>`).join('') || '<div class="hint">None.</div>'}
+  return `<div class="sec">New research questions <span class="hint">${rqIdeas.length}</span></div>
+    ${rqIdeas.length ? rqIdeas.map((r) => card(r, promote(r))).join('') : '<div class="hint">None.</div>'}
+    <div class="sec" style="margin-top:14px">Work ideas <span class="hint">inside an existing RQ or Op · ${workIdeas.length}</span></div>
+    ${groups.map((g) => { const its = workIdeas.filter((r) => r.parent === g); return `<details class="refgrp" open><summary>${esc(itemName(itemById(g)) || g)} <span class="hint">${its.length}</span></summary>${its.map((r) => card(r, btn('Plan it there', `sendIdea('${r.id}')`, 1))).join('')}</details>`; }).join('') || '<div class="hint">None.</div>'}
     <div class="hint" style="margin-top:6px">Ideas are plain notes with no chat. Ask the orchestrator to add, reword or move one.</div>
     ${S.P.ideas_md ? `<details><summary class="hint" style="cursor:pointer;padding:2px 4px">Earlier notes (ideas.md)</summary><div class="card md" style="max-height:none">${md(S.P.ideas_md, '/files/' + S.proj)}</div></details>` : ''}`;
 }
