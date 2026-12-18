@@ -14,6 +14,10 @@ What was decided, newest first. One line each, with the date.
   passes a floor), so two chats creating a work at the same moment can't take the same number.
 - **Quick cluster commands take at most 3 sessions per cluster** and retry a refusal: the shared connection
   carries about ten sessions (sshd `MaxSessions`) and agent turns hold one each, so syncs were refused.
+- **A reference can be taken back:** `ref.py <p> rm <id>` drops the entry, removes the project's tag from the
+  paper on the Reading Desk and dismisses a request still queued there. `add` now answers with the paper's
+  title (arXiv API, else the page's `<title>`), so a guessed arXiv id is caught before it is filed.
+  (Why: a guessed id put a transmon-physics paper on eend_eda's list, tagged on the Reading Desk, with no way back.)
 
 ## Open
 

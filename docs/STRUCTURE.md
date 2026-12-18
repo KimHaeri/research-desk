@@ -85,6 +85,9 @@ you + agent pick a direction/experiment (the agent names the paper it builds on)
  └▶ agent opens the RQ or runs the experiment
 you read it → Resolve → folded list
 ```
+`add` answers with the paper's title, looked up from the URL, so a guessed arXiv id is caught at once.
+`ref.py <p> rm <id>` takes an entry back: it also drops the project's tag on the Reading Desk (when no other
+entry points at that paper) and dismisses a request still queued there.
 Orchestrators and RQ/Op chats get the project's reference list in their instructions (the RQ/Op's own papers
 first, with notes path and reading status) and can read the paper library (`readings_dir` in `config/site.json`, default `~/Readings`: PDFs, notes);
 they check it before proposing directions. Workers can't (cluster); their RQ/Op passes what's needed.

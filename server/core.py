@@ -1609,6 +1609,24 @@ def _rd_tag(proj, slug):
     return meta
 
 
+def url_title(url, timeout=6):
+    """The title of the paper behind a URL, filled in the moment a reference is recorded: a guessed arXiv id
+    files a stranger's paper under the project, and the agent only sees it minutes later. Empty when unreachable."""
+    import urllib.request
+    m = re.search(r"arxiv\.org/(?:abs|pdf)/([\w.]+?)(?:v\d+)?(?:\.pdf)?/?$", url)
+    try:
+        if m:
+            x = urllib.request.urlopen(f"http://export.arxiv.org/api/query?id_list={m.group(1)}", timeout=timeout).read().decode("utf-8", "replace")
+            t = re.search(r"<entry>.*?<title>(.*?)</title>", x, re.S)
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "research-desk"})
+            html = urllib.request.urlopen(req, timeout=timeout).read(200000).decode("utf-8", "replace")
+            t = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+        return re.sub(r"\s+", " ", t.group(1)).strip()[:200] if t else ""
+    except Exception:
+        return ""
+
+
 def ref_add(proj, src, why="", rq=None, work=None, frm=""):
     """src: a URL (queued on the Reading Desk) or the slug of a paper already there."""
     src = (src or "").strip()
@@ -1644,6 +1662,9 @@ def ref_add(proj, src, why="", rq=None, work=None, frm=""):
         except Exception as ex:
             e["note"] = f"tag not set: {ex}"
     else:
+        t = url_title(e["url"])
+        if t:
+            _ref_set(proj, e["id"], title=t)
         try:
             r = _rd("/api/write", {"op": "add", "path": "requests",
                                    "data": {"category": "undefined", "url": e["url"], "status": "queued", "createdAt": datetime.now().isoformat()}})
@@ -1679,10 +1700,35 @@ def ref_resolve(proj, rid, on=True):
 
 
 def ref_delete(proj, rid):
+    """Take a reference back (a paper recorded by mistake): drop the entry, remove the project's tag from the
+    paper on the Reading Desk when no other entry points at it, and dismiss a request still queued there."""
+    rid = int(rid)
     with _lock:
-        rs = [r for r in refs_load(proj) if r["id"] != int(rid)]
-        _refs_save(proj, rs)
-    return {"deleted": rid}
+        rs = refs_load(proj)
+        gone = next((r for r in rs if r["id"] == rid), None)
+        rest = [r for r in rs if r["id"] != rid]
+        _refs_save(proj, rest)
+    if not gone:
+        raise ValueError(f"no reference {rid} in {proj}")
+    out = {"deleted": rid, "was": gone.get("title") or gone.get("slug") or gone.get("url", "")}
+    slug = gone.get("slug")
+    if slug and not any(r.get("slug") == slug for r in rest):
+        try:
+            meta, tag = _rd_paper(slug) or {}, reading_tag(proj)
+            tags = [t for t in (meta.get("projects") or []) if t != tag]
+            if tags != list(meta.get("projects") or []):
+                _rd("/api/write", {"op": "update", "path": f"papers/{slug}", "data": {"projects": tags}})
+                out["untagged"] = f"{slug} ({tag})"
+        except Exception as ex:
+            out["note"] = f"tag not removed: {ex}"
+    if gone.get("req") and gone.get("status") == "adding":
+        try:
+            _rd("/api/write", {"op": "update", "path": f"requests/{gone['req']}", "data": {"status": "dismissed"}})
+            out["request"] = "dismissed on the Reading Desk"
+        except Exception as ex:
+            out["note"] = f"request not dismissed: {ex}"
+    threading.Thread(target=mac_sync, args=(proj,), daemon=True).start()
+    return out
 
 
 def check_refs():

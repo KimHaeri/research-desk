@@ -3,10 +3,15 @@
 
     python3 tools/ref.py <project> add <url | reading-desk-slug> --why "<what we take from it>" [--rq <id>] [--work <id>]
     python3 tools/ref.py <project> list
+    python3 tools/ref.py <project> rm <id>
 
 add: for the paper behind a direction or experiment the user chose. A URL is queued on the Reading Desk (it
 files the PDF and notes in a few minutes) and tagged with the project; a slug of a paper already there is tagged
 at once. The entry is linked to the RQ/Op and/or work. The user marks it resolved after reading it.
+The answer carries the paper's title: check it is the paper you meant (a guessed arXiv id gives a stranger's paper).
+
+rm: take back an entry recorded by mistake. It also removes the project's tag from the paper on the Reading Desk
+(when no other entry points at it) and dismisses a request still queued there.
 """
 import json, os, sys, urllib.request, urllib.error
 
@@ -34,6 +39,8 @@ def main():
                               "rq": opts.get("rq"), "work": opts.get("work"), "from": os.environ.get("DESK_AGENT", "user")})
     elif len(pos) == 2 and pos[1] == "list":
         r = call(f"/api/refs?project={pos[0]}")
+    elif len(pos) == 3 and pos[1] == "rm":
+        r = call("/api/ref", {"project": pos[0], "op": "delete", "id": pos[2]})
     else:
         print(__doc__.strip(), file=sys.stderr)
         return 2
