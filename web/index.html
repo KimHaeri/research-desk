@@ -124,6 +124,10 @@ header h1{margin:0;font-size:20px;font-weight:600}
 .content.split>.chat.card{border:0;border-radius:0;box-shadow:none;position:static;height:100%;min-height:0;background:#fff}
 .content.split>.splitter{flex:0 0 5px;margin:0;border-radius:0;background:var(--line)}.content.split>.splitter:hover,.content.split>.splitter.drag{background:#B8C2D0}
 .jump{position:sticky;bottom:4px;align-self:center;border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 12px;font-size:12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.chatrail{display:none}.content.split.chatfold>.chat,.content.split.chatfold>.splitter{display:none}
+.content.split.chatfold>.chatrail{display:flex;flex:0 0 34px;flex-direction:column;align-items:center;gap:10px;padding:10px 0;border:0;border-left:1px solid var(--line);background:#F7F8FA;cursor:pointer;color:#4B5563;font:inherit}
+.chatrail:hover{background:#EEF2FE;color:var(--blue)}.chatrail .chev{font-size:15px;line-height:1}.chatrail .rlab{writing-mode:vertical-rl;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;max-height:70%}
+.chatrail .rbusy{width:8px;height:8px;border-radius:50%;background:#F2994A;animation:pulse 1.2s infinite}@keyframes pulse{50%{opacity:.3}}
 @media (max-width:1000px){.content.split{flex-wrap:wrap}.splitter{display:none}.content.split>.chat{flex:1 1 100%}}
 .reddot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 2px #1A1D21;vertical-align:1px;margin-left:4px}
 button>.reddot{position:absolute;top:3px;right:3px;margin:0}
@@ -649,8 +653,23 @@ function fitPanes() {
   // The left column and the chat each scroll on their own, filling the window below the header.
   const v = $('#view'); if (!v) return;
   document.documentElement.style.setProperty('--paneh', Math.max(420, innerHeight - v.offsetTop) + 'px');
+  applyFold();
 }
 addEventListener('resize', fitPanes);
+// The chat on the right can be folded to a thin rail, separately per page: the project chats (orchestrator, RQs,
+// workers), Compute, Builder and tasks each remember their own choice (localStorage chatFold).
+S.fold = JSON.parse(localStorage.getItem('chatFold') || '{}');
+function foldChat(on) { S.fold[S.page] = !!on; localStorage.setItem('chatFold', JSON.stringify(S.fold)); applyFold(); }
+function applyFold() {
+  const chat = $('#mainchat'), box = chat && chat.closest('.content.split'); if (!box) return;
+  box.classList.toggle('chatfold', !!S.fold[S.page]);
+  let rail = $('.chatrail', box);
+  if (!rail) { rail = document.createElement('button'); rail.className = 'chatrail'; rail.onclick = () => foldChat(false); box.appendChild(rail); }
+  const key = chat.dataset.key || mainKey(), c = S.chats[key] || {};
+  const html = `<span class="chev">«</span><span class="rlab">${esc(key ? chatTitle(key) : 'Chat')}</span>${c.busy ? '<span class="rbusy" title="working…"></span>' : ''}`;
+  if (rail._h !== html) { rail.innerHTML = html; rail._h = html; }
+  rail.title = 'Show the ' + (key ? chatTitle(key) : 'chat');
+}
 // References: papers behind directions/experiments the user chose (projects/<p>/references.json). Each links to
 // its Reading Desk page and to the RQ/Op or work it backs; Resolve once read and digested (resolved ones fold).
 async function loadRefs() {
@@ -862,6 +881,7 @@ const CHAT_IC = '<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h
 function lastChat(p) { const k = (JSON.parse(localStorage.getItem('lastChat') || '{}'))[p]; return k && k.split(':')[1] === p ? k : 'orch:' + p; }
 function setChat(key) {
   S.chatKey = key; setTimeout(sendViewing, 0); const m = JSON.parse(localStorage.getItem('lastChat') || '{}'); m[S.proj] = key; localStorage.setItem('lastChat', JSON.stringify(m));
+  if (S.fold[S.page]) foldChat(false);  // picking a chat opens it
   renderWorks(); refreshChat(key);
 }
 function jobRow(j) {
@@ -1122,7 +1142,8 @@ function renderChat(el, key, withPills) {
   const c = S.chats[key] || { messages: [] }; const spec = c.spec || {};
   const att = S.attach[key] || [];
   S.stick = S.stick || {};
-  const tools = `<div class="ctools">${withPills ? chatHeadIcons(key) : ''}<button title="Smaller text" aria-label="Smaller text" onclick="chatSize(-1)">A−</button><button title="Larger text" aria-label="Larger text" onclick="chatSize(1)">A+</button>${S.focus === key ? `<button title="Exit focus (Esc)" aria-label="Exit focus" onclick="focusChat(null)"><svg viewBox="0 0 16 16"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg></button>` : `<button title="Focus: read this chat full screen" aria-label="Focus chat" onclick="focusChat('${key}')"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg></button>`}</div>`;
+  const fold = el.id === 'mainchat' ? `<button title="Hide this chat (fold it to the right edge)" aria-label="Hide chat" onclick="foldChat(true)">»</button>` : '';
+  const tools = `<div class="ctools">${withPills ? chatHeadIcons(key) : ''}<button title="Smaller text" aria-label="Smaller text" onclick="chatSize(-1)">A−</button><button title="Larger text" aria-label="Larger text" onclick="chatSize(1)">A+</button>${S.focus === key ? `<button title="Exit focus (Esc)" aria-label="Exit focus" onclick="focusChat(null)"><svg viewBox="0 0 16 16"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg></button>` : `<button title="Focus: read this chat full screen" aria-label="Focus chat" onclick="focusChat('${key}')"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg></button>`}${fold}</div>`;
   const head = `<div class="top">${withPills ? `<div>${chatPills(key)}</div>` : `<b>${esc(chatTitle(key))}</b>`}${tools}</div>
       ${c.busy ? `<div class="hint" style="display:flex;align-items:center;gap:8px"><b>working…</b><button class="stopbtn" title="Stop this turn (queued messages to this agent are dropped too)" onclick="stopTurn('${key}', this)">■ Stop</button></div>` : ''}`;
   const msgs = `${chatHTML(c.messages, chatBase(key))}${c.partial && c.partial.text ? `<div class="ag" style="opacity:.75"><div class="chatmd">${md(c.partial.text, chatBase(key), true)}</div></div>` : ''}${!c.messages.length ? `<div class="hint">No messages yet.</div>` : ''}`;
@@ -1148,6 +1169,7 @@ function renderChat(el, key, withPills) {
     else { m.scrollTop = top; if (c.busy) m.insertAdjacentHTML('beforeend', `<button class="jump" onclick="this.parentNode.scrollTop=this.parentNode.scrollHeight">↓ new text below</button>`); }
   }
   m.onscroll = () => { S.stick[key] = m.scrollHeight - m.scrollTop - m.clientHeight < 40; };
+  if (el.id === 'mainchat') applyFold();
 }
 // Folds you open in a chat stay open across refreshes (keyed by the message's time).
 S.openDet = new Set();
