@@ -592,7 +592,9 @@ const JOB_LIVE = (j) => {
 };
 const WORK_DONE = (w) => ['done', 'complete', 'completed', 'obsolete', 'merged'].includes(w.status);
 function workName(w) { return w.short || w.title || w.id; }
-function itemName(r) { return r ? (r.title || r.question) : ''; }
+// RQ/Op number shown before every name: "RQ3 · …", "Op2 · …" (ids are rq3, op2)
+function itemNum(r) { const m = /^(rq|op)(\d+)$/i.exec((r && r.id) || ''); return m ? (m[1].toLowerCase() === 'op' ? 'Op' : 'RQ') + m[2] : ''; }
+function itemName(r) { if (!r) return ''; const n = itemNum(r), t = r.title || r.question || ''; return n ? `${n} · ${t}` : t; }
 function itemById(id) { return (S.P && S.P.rqs || []).find((r) => r.id === id); }
 function opsAll() { return (S.P.rqs || []).filter((r) => r.type === 'op'); }
 function opBadge(st) { return { 'in progress': 'b-running', done: 'b-done' }[st] || ''; }
@@ -920,7 +922,7 @@ async function fillWork(id) {
 </details>`}
     ${main}
     <details><summary class="kv" style="cursor:pointer">Report</summary>${reportRounds(d.report, base)}</details>
-    <div class="hint" style="font-size:12px">Belongs to <select onchange="attachWork('${id}',this.value)" style="max-width:70%;font-size:12px"><option value="">— not in an RQ or Op —</option>${rqs.map((r) => `<option value="${r.id}" ${rq && rq.id === r.id ? 'selected' : ''}>${r.type === 'op' ? 'Op: ' : 'RQ: '}${esc(itemName(r).slice(0, 90))}</option>`).join('')}</select></div>`;
+    <div class="hint" style="font-size:12px">Belongs to <select onchange="attachWork('${id}',this.value)" style="max-width:70%;font-size:12px"><option value="">— not in an RQ or Op —</option>${rqs.map((r) => `<option value="${r.id}" ${rq && rq.id === r.id ? 'selected' : ''}>${esc(itemName(r).slice(0, 96))}</option>`).join('')}</select></div>`;
 }
 function resCard(title, inner, caption) { return `<div class="res"><div>${title}${caption ? `<div class="cap">${esc(caption)}</div>` : ''}</div>${inner}</div>`; }
 async function rqApi(body) { const r = await api('/api/rq', { project: S.proj, ...body }); if (r.error) { alert(r.error); return null; } S.P = await api('/api/project/' + S.proj); return r; }
