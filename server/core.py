@@ -546,8 +546,13 @@ def check_tracked(state):
 def check_compute_watch(state, seen):
     """Jobs the compute agent asked to hear about (config/compute_watch.json: a list of
     {cluster, job, why, log?}). When one leaves the queue: sacct it, log it, wake the compute chat once."""
-    for e in rjson(COMPUTE_WATCH, []) or []:
-        cid, sid, why = e.get("cluster", ""), str(e.get("job") or ""), e.get("why", "")
+    w = rjson(COMPUTE_WATCH, []) or []
+    if isinstance(w, dict):  # also accept {"jobs": [...]} (the agent sometimes wraps the list)
+        w = w.get("jobs") or []
+    for e in w:
+        if not isinstance(e, dict):
+            continue
+        cid, sid, why = e.get("cluster", ""), str(e.get("job") or e.get("slurm_id") or e.get("id") or ""), e.get("why", "")
         cst = state.get(cid) or {}
         key = f"compute:{cid}:{sid}"
         if (cid, sid.split("_")[0]) in {(j["cluster"], j["id"]) for j in jobs_load()}:

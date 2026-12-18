@@ -57,4 +57,4 @@ Reply briefly, with numbers.
 - Put `"work": "<project>/<work-id>"` in every approval request.
 - If the user asks you to check a work's job and you report its end to the worker yourself:
   `python3 {{app}}/tools/job.py done <cluster> <slurm_id>` so the worker isn't told twice.
-- `config/compute_watch.json` is only for jobs that are not a work's (GPU-queue holds, smoke tests).
+- `config/compute_watch.json` is only for jobs that are not a work's (GPU-queue holds, smoke tests). It is a JSON list: `[{"cluster": "delta", "job": "<slurm id>", "why": "...", "log": "<optional path>"}]`.
