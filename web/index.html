@@ -151,7 +151,9 @@ button>.reddot{position:absolute;top:3px;right:3px;margin:0}
 .litbadge{font-size:10px;font-weight:700;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}.litbadge.known{background:#F3F4F6;color:#4B5563}.litbadge.verify{background:#FEF3C7;color:#B45309}.litbadge.lib{background:#DBEAFE;color:#1D4ED8}
 .litverify{background:#FFFBEB}.litgap{font-size:12.5px;background:#FEF2F2;color:#991B1B;border-radius:5px;padding:2px 6px;margin:3px 0}
 .litoursrow{margin:2px 0;font-size:12px}.litours{display:inline-block;border-radius:4px;padding:0 5px;margin:1px 2px;font-size:12px;text-decoration:none}.litours.rq{background:#EEF2FE;color:#2F4FB5}.litours.op{background:#E6F6F3;color:#0B7A6E}.litours.work{background:#F1F2F4;color:#374151}.litours.plain{background:#F9FAFB;color:#6B7280}
-.refrow{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid #F1F2F4}
+
+.refcard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff;display:flex;flex-direction:column;gap:5px}.refhead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.reftitle{font-weight:600;font-size:14.5px;line-height:1.35;color:#1F2A44;text-decoration:none}a.reftitle:hover{color:var(--blue);text-decoration:underline}.refmeta{font-size:12.5px;color:#4B5563;overflow-wrap:anywhere}.refext{font-size:12px;text-decoration:none;white-space:nowrap}.refwhy{font-size:13px;line-height:1.55;color:#2A3038;background:#F7F8FA;border-left:3px solid #C7D4FB;border-radius:4px;padding:6px 10px}.refview{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin:10px 0 2px}.refgrp{margin:10px 0;border-top:1px solid var(--line);padding-top:6px}.refgrp>summary{cursor:pointer;font-size:13px;font-weight:600;color:#1F2A44;line-height:1.5;padding:4px 0}.refgrp .refcard{margin-left:14px}
+.reffoot{font-size:11.5px;color:var(--muted);line-height:1.9}.reffoot .ref{font-size:11.5px;text-decoration:none}
 .kbrow{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-bottom:1px solid #F1F2F4;font-size:13px}.wipbtn.on{color:#D97706 !important;background:#FEF3C7 !important}.wipbtn.on svg{fill:#FDE68A}.handbtn.on{color:#2563EB !important;background:#DBEAFE !important}.handbtn.on svg{fill:#BFDBFE}
 .wipeye{margin-right:4px;font-size:.95em}
 .cpanel{padding:14px 16px;display:flex;flex-direction:column;gap:10px}.cpanel.alert{border-color:#F3B4B6;box-shadow:inset 3px 0 0 #E5484D}
@@ -704,24 +706,51 @@ function litHTML(lit) {
     ${leg ? `<div style="font-size:11.5px;margin:2px 0 6px">${leg}</div>` : ''}${node(lit.root, 0)}</div>`;
 }
 function renderRefs(fresh) {
+  if (S.refGroup === undefined) S.refGroup = localStorage.getItem('refGroup') ? 1 : 0;
   if (!fresh) { loadRefs(); if (!S.refs) return splitView('<div class="hint">Loading…</div>'); }
   const rs = S.refs || [], open = rs.filter((r) => r.status !== 'resolved').reverse(), done = rs.filter((r) => r.status === 'resolved').reverse();
-  const rdLink = (r) => r.slug ? `<a href="http://localhost:8765/#paper=${encodeURIComponent(r.slug)}" target="_blank" rel="noopener" title="Open on the Reading Desk">${esc(r.title || r.slug)}</a>`
-    : r.status === 'adding' ? `<span>${esc(r.url || '')}</span> <span class="hint">· being added to the Reading Desk…</span>`
-    : `<span>${esc(r.url || '')}</span> <span class="jbad">· ${esc(r.note || 'not added')}</span>`;
-  const to = (r) => [r.rq && itemById(r.rq) ? `<a href="#" onclick="S.tab='works';S.openRq='${r.rq}';S.open=null;render();return false">${esc(itemName(itemById(r.rq)))}</a>` : '',
-    r.work ? (() => { const w = (S.P.works || []).find((x) => x.id === r.work); return w ? `<a href="#" onclick="S.tab='works';S.open='${r.work}';S.openRq=null;render();return false">${esc(workName(w))}</a>` : ''; })() : '',
-    ...(r.also || []).map((a) => a.rq && itemById(a.rq) ? esc(itemName(itemById(a.rq))) : a.work ? esc(workName((S.P.works || []).find((x) => x.id === a.work) || { id: a.work })) : '')].filter(Boolean).join(', ');
-  const who = (f) => { const p = String(f || '').split(':'); if (p[0] === 'orch') return 'orchestrator'; if (p[0] === 'rq') return (itemById(p[2]) && itemName(itemById(p[2]))) || p[2]; if (p[0] === 'work') { const w = (S.P.works || []).find((x) => x.id === p[2]); return w ? workName(w) : p[2]; } return f || 'you'; };
+  // One block per paper: the paper's real title (Reading Desk record, else the title the agent gave), authors ·
+  // venue, the reading state and links, why it matters to us, and which RQ/Op/work it backs.
+  const shortT = (r) => String(r.title || '').replace(/\s*\([^()]*\d{4}\)\s*$/, '');
+  const titleOf = (r) => r.paper_title || shortT(r) || r.slug || r.url || '(untitled)';
+  const ext = (r) => { const u = r.link && /^https?:/.test(r.link) ? r.link : r.url; if (!u) return ''; const m = u.match(/arxiv\.org\/(?:abs|pdf)\/([\d.]+)/); return `<a class="refext" href="${esc(u)}" target="_blank" rel="noopener">${m ? 'arXiv ' + esc(m[1]) : /doi\.org/.test(u) ? 'DOI' : 'link'} ↗</a>`; };
+  const rdLink = (r) => r.slug ? `<a class="reftitle" href="http://localhost:8765/#paper=${encodeURIComponent(r.slug)}" target="_blank" rel="noopener" title="Open on the Reading Desk">${esc(titleOf(r))}</a>`
+    : `<span class="reftitle">${esc(titleOf(r))}</span>`;
+  const state = (r) => r.slug ? '' : r.status === 'adding' ? ' <span class="rstat" style="color:#6B7280;background:#F1F2F4">adding to the Reading Desk…</span>'
+    : ` <span class="rstat" style="color:#B42318;background:#FEE4E2" title="${esc(r.note || '')}">not added</span>`;
+  // what a paper backs, as short chips (full name on hover): "RQ11 · semantic 정보를 쓰는…", a work's name
+  const cut = (x, n) => x.length > n ? x.slice(0, n - 1) + '…' : x;
+  const chipRq = (id, go) => { const it = itemById(id); if (!it) return ''; const n = itemName(it);
+    return `<a href="#" class="ref ref-${it.type === 'op' ? 'op' : 'rq'}" title="${esc(n)}" ${go ? `onclick="S.tab='works';S.openRq='${id}';S.open=null;render();return false"` : 'onclick="return false"'}>${esc(cut(n, 56))}</a>`; };
+  const chipWork = (wid, go) => { const w = (S.P.works || []).find((x) => x.id === wid); const n = w ? workName(w) : wid;
+    return `<a href="#" class="ref ref-work" title="${esc(n)}" ${go && w ? `onclick="S.tab='works';S.open='${wid}';S.openRq=null;render();return false"` : 'onclick="return false"'}>${esc(cut(n, 48))}</a>`; };
+  const to = (r) => [r.rq ? chipRq(r.rq, true) : '', r.work ? chipWork(r.work, true) : '',
+    ...(r.also || []).map((a) => a.rq ? chipRq(a.rq, true) : a.work ? chipWork(a.work, true) : '')].filter(Boolean).join(' ');
+  const who = (f) => { const p = String(f || '').split(':'); if (p[0] === 'orch') return 'orchestrator'; if (p[0] === 'rq') return (itemById(p[2]) && (itemNum(itemById(p[2])) || itemName(itemById(p[2])))) || p[2]; if (p[0] === 'work') { const w = (S.P.works || []).find((x) => x.id === p[2]); return w ? workName(w) : p[2]; } return f || 'you'; };
   const RS = { 'want to read': ['to read', '#6B7280', '#F1F2F4'], reading: ['reading', '#1D4ED8', '#DBEAFE'], skimmed: ['skimmed', '#B45309', '#FEF3C7'], read: ['read', '#15803D', '#DCFCE7'] };
   const rstat = (r) => { const s = RS[r.reading]; return s ? ` <span class="rstat" style="color:${s[1]};background:${s[2]}" title="Status on the Reading Desk">${s[0]}</span>` : ''; };
-  const item = (r, resolved) => `<div class="refrow ${resolved ? 'jdim' : ''}"><div style="flex:1;min-width:0"><div>${rdLink(r)}${rstat(r)}</div>
-      ${r.why ? `<div style="font-size:13px">${esc(r.why)}</div>` : ''}
-      <div class="hint" style="font-size:11.5px">${to(r) ? 'for ' + to(r) + ' · ' : ''}${esc(who(r.from))} · ${esc((r.t || '').slice(0, 10))}${resolved && r.resolved ? ' · resolved ' + esc(r.resolved.slice(0, 10)) : ''}</div></div>
-    <span style="display:flex;gap:4px;flex:none">${r.slug || resolved ? `<button class="btn" onclick="resolveRef(${r.id}, ${!resolved})">${resolved ? 'Reopen' : 'Resolve'}</button>` : ''}${r.status === 'failed' ? `<button class="ghost" title="Remove" onclick="delRef(${r.id})">×</button>` : ''}</span></div>`;
+  const item = (r, resolved) => { const short = r.paper_title && r.title && r.title !== r.paper_title ? r.title : '';
+    return `<div class="refcard ${resolved ? 'jdim' : ''}">
+    <div class="refhead"><div style="min-width:0">${rdLink(r)}${rstat(r)}${state(r)}</div>
+      <span style="display:flex;gap:4px;flex:none">${r.slug || resolved ? `<button class="btn" onclick="resolveRef(${r.id}, ${!resolved})">${resolved ? 'Reopen' : 'Resolve'}</button>` : ''}${r.status === 'failed' ? `<button class="ghost" title="Remove" onclick="delRef(${r.id})">×</button>` : ''}</span></div>
+    <div class="refmeta">${[r.authors && esc(r.authors), r.venue && esc(r.venue), short && `<span class="hint">${esc(short)}</span>`, ext(r)].filter(Boolean).join(' · ')}</div>
+    ${r.why ? `<div class="refwhy">${esc(r.why)}</div>` : ''}
+    <div class="reffoot">${to(r) ? '<span class="refchips">for ' + to(r) + '</span> · ' : ''}added by ${esc(who(r.from))} · ${esc((r.t || '').slice(0, 10))}${resolved && r.resolved ? ' · resolved ' + esc(r.resolved.slice(0, 10)) : ''}</div></div>`; };
+  // By RQ: one folding section per RQ/Op (in the project's order), each paper under every RQ/Op it backs
+  // (its own rq and any in "also"); papers tied to none go last.
+  const groupedRefs = (list) => {
+    const ids = (r) => [...new Set([r.rq, ...(r.also || []).map((a) => a.rq)].filter((x) => x && itemById(x)))];
+    const order = (S.P.rqs || []).map((x) => x.id), groups = {};
+    list.forEach((r) => { const g = ids(r); (g.length ? g : ['']).forEach((k) => (groups[k] = groups[k] || []).push(r)); });
+    const keys = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9));
+    return keys.map((k) => { const it = k && itemById(k), sk = 'refg:' + k; S.refOpen = S.refOpen || {};
+      const head = it ? `<span class="ref ref-${it.type === 'op' ? 'op' : 'rq'}">${esc(itemNum(it))}</span> ${esc((it.title || it.question || '').slice(0, 140))}` : 'Not tied to an RQ or Op';
+      return `<details class="refgrp" data-k="${esc(sk)}" ontoggle="(S.refOpen=S.refOpen||{})[this.dataset.k]=this.open" ${S.refOpen[sk] === false ? '' : 'open'}><summary>${head} <span class="hint">${groups[k].length} paper${groups[k].length > 1 ? 's' : ''}</span></summary>${groups[k].map((r) => item(r, false)).join('')}</details>`; }).join('');
+  };
   splitView(`${S.lit && S.litProj === S.proj ? litHTML(S.lit) : ''}<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:14px">References</h2><span class="hint">Reading Desk tag: ${esc(S.refsTag || '')}</span></div>
     <div class="hint">Papers behind the directions and experiments you chose. Agents add them (they go to the Reading Desk with this project's tag); resolve one once you've read and digested it.</div>
-    ${open.length ? open.map((r) => item(r, false)).join('') : '<div class="hint" style="margin-top:8px">Nothing to read right now.</div>'}
+    <div class="refview">View: <button class="pill ${S.refGroup ? '' : 'on'}" onclick="S.refGroup=0;localStorage.setItem('refGroup','');renderRefs(true)">All papers</button><button class="pill ${S.refGroup ? 'on' : ''}" onclick="S.refGroup=1;localStorage.setItem('refGroup','1');renderRefs(true)">By RQ</button></div>
+    ${!open.length ? '<div class="hint" style="margin-top:8px">Nothing to read right now.</div>' : S.refGroup ? groupedRefs(open) : open.map((r) => item(r, false)).join('')}
     ${done.length ? `<details><summary class="sec" style="cursor:pointer">Resolved (${done.length})</summary>${done.map((r) => item(r, true)).join('')}</details>` : ''}`);
 }
 async function resolveRef(id, on) { const r = await api('/api/ref', { project: S.proj, op: 'resolve', id, on }); if (r.error) return alert(r.error); loadRefs(); }

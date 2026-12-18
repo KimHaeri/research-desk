@@ -1680,12 +1680,28 @@ def ref_add(proj, src, why="", rq=None, work=None, frm=""):
     return next(r for r in refs_load(proj) if r["id"] == e["id"])
 
 
+def _rd_info(meta):
+    """What the References tab shows for a paper on the Reading Desk: reading status, the full title, venue,
+    authors and link (the last two from the header bullets of its notes file)."""
+    info = {"reading": meta.get("status"), "paper_title": meta.get("title"), "venue": meta.get("venue")}
+    try:
+        with open(os.path.join(READINGS, meta.get("localMd") or ""), encoding="utf-8") as fh:
+            head = fh.read(4000)
+        for key, name in (("authors", "Authors"), ("link", "Link")):
+            m = re.search(r"^- \*\*" + name + r":\*\*[ \t]*(.*)$", head, re.M)
+            if m and m.group(1).strip():
+                info[key] = m.group(1).strip()
+    except OSError:
+        pass
+    return info
+
+
 def refs_view(proj):
     """The list plus each paper's current Reading Desk status (want to read | reading | skimmed | read)."""
     out = []
     for r in refs_load(proj):
         meta = _rd_paper(r.get("slug")) if r.get("slug") else None
-        out.append({**r, **({"reading": meta.get("status")} if meta else {})})
+        out.append({**r, **(_rd_info(meta) if meta else {})})
     return out
 
 
