@@ -25,6 +25,43 @@ try:
 except OSError:
     IS_WSL = False
 WIN_CWD = "/mnt/c" if os.path.isdir("/mnt/c") else None  # Windows programs warn about a WSL (UNC) cwd
+_WIN_OK = {"sock": None, "t": 0.0}
+
+
+def win_env(extra=None):
+    """Environment for starting a Windows program from WSL. WSL_INTEROP names the socket Windows programs are
+    launched through, one per WSL session: when the terminal that started this server closes, its socket can die
+    (`UtilAcceptVsock accept4 failed 110`) and every launch fails silently. So check it and, if dead, use another
+    live one (/run/WSL/<pid>_interop). PATH also gets Windows Terminal and PowerShell, which a server started
+    from a trimmed environment may lack."""
+    env = dict(os.environ, **(extra or {}))
+    path = env.get("PATH", "").split(":")
+    for d in ["/mnt/c/Windows/system32", "/mnt/c/Windows/System32/WindowsPowerShell/v1.0",
+              *sorted(glob.glob("/mnt/c/Users/*/AppData/Local/Microsoft/WindowsApps"))]:
+        if d not in path and os.path.isdir(d):
+            path.append(d)
+    env["PATH"] = ":".join(p for p in path if p)
+    if not IS_WSL:
+        return env
+    if _WIN_OK["sock"] and time.time() - _WIN_OK["t"] < 120 and os.path.exists(_WIN_OK["sock"]):
+        env["WSL_INTEROP"] = _WIN_OK["sock"]
+        return env
+    cur = os.environ.get("WSL_INTEROP")
+    socks = sorted(glob.glob("/run/WSL/*_interop"), key=lambda f: -os.path.getmtime(f))
+    for sock in ([cur] if cur else []) + [f for f in socks if f != cur]:
+        try:
+            r = subprocess.run(["/mnt/c/Windows/system32/cmd.exe", "/c", "exit 0"], env=dict(env, WSL_INTEROP=sock),
+                               cwd=WIN_CWD, capture_output=True, timeout=6)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0:
+            if sock != cur:
+                print(f"windows launch: {cur} is dead, using {sock}", flush=True)
+            _WIN_OK.update(sock=sock, t=time.time())
+            env["WSL_INTEROP"] = sock
+            return env
+    raise ValueError("cannot start Windows programs from WSL (no working interop socket): "
+                     "restart the desk from a terminal (./desk.sh stop && ./desk.sh start), or run `wsl --shutdown` in Windows")
 
 
 def run_in_terminal(sh, title):
@@ -42,17 +79,26 @@ def run_in_terminal(sh, title):
     path = os.path.join(d, f"{uuid.uuid4().hex[:12]}.sh")
     with open(path, "w") as f:
         f.write('#!/bin/bash\nrm -f "$0"\n' + sh + "\n")
-    cwd = None
     if IS_WSL:
+        env = win_env()
         distro = os.environ.get("WSL_DISTRO_NAME", "")
         inner = ["wsl.exe"] + (["-d", distro] if distro else []) + ["--", "bash", path]
-        cwd = WIN_CWD
-        if shutil.which("wt.exe"):
-            cmd = ["wt.exe", "-w", "new", "--title", title.replace(";", ","), *inner]
-        elif shutil.which("cmd.exe"):
-            cmd = ["cmd.exe", "/c", "start", "", *inner]
+        wt, cmdexe = shutil.which("wt.exe", path=env["PATH"]), shutil.which("cmd.exe", path=env["PATH"])
+        if wt:
+            cmd = [wt, "-w", "new", "--title", title.replace(";", ","), *inner]
+        elif cmdexe:
+            cmd = [cmdexe, "/c", "start", "", *inner]
         else:
             raise ValueError("no Windows terminal found (wt.exe or cmd.exe): run it yourself: bash " + path)
+        # wt.exe and `start` return as soon as the window is up, so wait for them and report a failure.
+        try:
+            r = subprocess.run(cmd, cwd=WIN_CWD, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            return  # still starting: the window is likely on its way
+        if r.returncode != 0:
+            raise ValueError(f"could not open a terminal window ({os.path.basename(cmd[0])} exit {r.returncode}): "
+                             + ((r.stderr or r.stdout).strip()[-300:] or "no output") + " · or run it yourself: bash " + path)
+        return
     else:
         for exe, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"),
                           ("xfce4-terminal", "-x"), ("kitty", None), ("alacritty", "-e"), ("xterm", "-e")):
@@ -61,7 +107,7 @@ def run_in_terminal(sh, title):
                 break
         else:
             raise ValueError("no terminal emulator found: run it yourself: bash " + path)
-    subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
 
@@ -903,10 +949,16 @@ def notify(title, text):
     try:
         if IS_MAC:
             cmd, env, cwd = ["osascript", "-e", f"display notification {json.dumps(text)} with title {json.dumps(title)}"], None, None
-        elif IS_WSL and shutil.which("powershell.exe"):
-            env = dict(os.environ, RD_TITLE=title, RD_TEXT=text,
-                       WSLENV=":".join(x for x in (os.environ.get("WSLENV"), "RD_TITLE", "RD_TEXT") if x))
-            cmd, cwd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _TOAST], WIN_CWD
+        elif IS_WSL:
+            try:
+                env = win_env({"RD_TITLE": title, "RD_TEXT": text,
+                               "WSLENV": ":".join(x for x in (os.environ.get("WSLENV"), "RD_TITLE", "RD_TEXT") if x)})
+            except ValueError:
+                return
+            ps = shutil.which("powershell.exe", path=env["PATH"])
+            if not ps:
+                return
+            cmd, cwd = [ps, "-NoProfile", "-NonInteractive", "-Command", _TOAST], WIN_CWD
         elif shutil.which("notify-send"):
             cmd, env, cwd = ["notify-send", title, text], None, None
         else:

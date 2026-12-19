@@ -458,8 +458,8 @@ async function loadClusters() { const [r, u] = await Promise.all([api('/api/clus
   if (S.page === 'builder' && $('#mech')) renderBuilderMech();
   S.clusters = r.state || {}; S.cfg = r.config || {}; S.logins = r.logins || {}; renderSide();
   if (Object.values(S.logins).some((l) => l.state === 'waiting')) { clearTimeout(S.loginT); S.loginT = setTimeout(loadClusters, 2500); } }
-async function login(cid) { S.logins = S.logins || {}; S.logins[cid] = { state: 'waiting' }; renderSide(); await api('/api/login', { cluster: cid }); loadClusters(); }
-async function loginAll() { for (const [id, c] of Object.entries(S.cfg)) { const st = (S.clusters[id] || {}).state; if (!c.disabled && (st !== 'connected' || gwNeeded(id))) await api('/api/login', { cluster: id }); } loadClusters(); }
+async function login(cid) { S.logins = S.logins || {}; S.logins[cid] = { state: 'waiting' }; renderSide(); const r = await api('/api/login', { cluster: cid }); if (r && r.error) { S.logins[cid] = null; alert(r.error); } loadClusters(); }
+async function loginAll() { for (const [id, c] of Object.entries(S.cfg)) { const st = (S.clusters[id] || {}).state; if (!c.disabled && (st !== 'connected' || gwNeeded(id))) { const r = await api('/api/login', { cluster: id }); if (r && r.error) { alert(r.error); break; } } } loadClusters(); }
 const IC = {
   term: '<svg viewBox="0 0 16 16"><path d="M3 4.5l3.5 3.5L3 11.5M8 12h5"/></svg>',
   code: '<svg viewBox="0 0 16 16"><path d="M5.5 4L1.5 8l4 4M10.5 4l4 4-4 4"/></svg>',
