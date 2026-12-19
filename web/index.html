@@ -124,6 +124,7 @@ header h1{margin:0;font-size:20px;font-weight:600}
 .content.split>.chat.card{border:0;border-radius:0;box-shadow:none;position:static;height:100%;min-height:0;background:#fff}
 .content.split>.splitter{flex:0 0 5px;margin:0;border-radius:0;background:var(--line)}.content.split>.splitter:hover,.content.split>.splitter.drag{background:#B8C2D0}
 .jump{position:sticky;bottom:4px;align-self:center;border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 12px;font-size:12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.ctxb{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap;margin-right:4px;cursor:default;font-variant-numeric:tabular-nums}.ctxb i{display:inline-block;width:34px;height:5px;border-radius:3px;background:linear-gradient(90deg,#7C93E8 var(--pc),#E3E5E8 var(--pc))}.ctxb.mid i{background:linear-gradient(90deg,#F2994A var(--pc),#E3E5E8 var(--pc))}.ctxb.hi{color:#C2410C}.ctxb.hi i{background:linear-gradient(90deg,#E5484D var(--pc),#E3E5E8 var(--pc))}
 .chatrail{display:none}.content.split.chatfold>.chat,.content.split.chatfold>.splitter{display:none}
 .content.split.chatfold>.chatrail{display:flex;flex:0 0 34px;flex-direction:column;align-items:center;gap:10px;padding:10px 0;border:0;border-left:1px solid var(--line);background:#F7F8FA;cursor:pointer;color:#4B5563;font:inherit}
 .chatrail:hover{background:#EEF2FE;color:var(--blue)}.chatrail .chev{font-size:15px;line-height:1}.chatrail .rlab{writing-mode:vertical-rl;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;max-height:70%}
@@ -1135,6 +1136,15 @@ function chatTitle(key) {
   if (key.startsWith('rq:')) { const id = key.split(':')[2], r = itemById(id); return (r ? itemName(r) : id) + ' chat'; }
   return key === 'compute' ? 'Compute agent' : 'Builder agent';
 }
+function ctxBadge(x) {
+  // How much this chat's Claude session holds (tokens in its context after the last turn), and of how much.
+  if (!x || !x.tokens) return '';
+  const k = (n) => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : Math.round(n / 1000) + 'k';
+  const pc = x.window ? Math.min(100, Math.round(100 * x.tokens / x.window)) : null;
+  const lvl = pc == null ? '' : pc >= 80 ? 'hi' : pc >= 60 ? 'mid' : '';
+  const tip = `Context: ${x.tokens.toLocaleString()} tokens${x.window ? ' of ' + x.window.toLocaleString() + ' (' + pc + '%)' : ''} after the last turn${x.t ? ' (' + String(x.t).slice(0, 16).replace('T', ' ') + ')' : ''}. Claude Code compacts it on its own when it gets full.`;
+  return `<span class="ctxb ${lvl}" title="${esc(tip)}">${pc != null ? `<i style="--pc:${pc}%"></i>` : ''}${k(x.tokens)}${x.window ? ' / ' + k(x.window) : ''}</span>`;
+}
 function renderChat(el, key, withPills) {
   // Only the parts that changed are redrawn: the header, the messages, the attachment list. The message box is
   // built once per chat and never replaced (so typing, IME and undo are not disturbed), and folds you opened stay open.
@@ -1143,7 +1153,7 @@ function renderChat(el, key, withPills) {
   const att = S.attach[key] || [];
   S.stick = S.stick || {};
   const fold = el.id === 'mainchat' ? `<button title="Hide this chat (fold it to the right edge)" aria-label="Hide chat" onclick="foldChat(true)">»</button>` : '';
-  const tools = `<div class="ctools">${withPills ? chatHeadIcons(key) : ''}<button title="Smaller text" aria-label="Smaller text" onclick="chatSize(-1)">A−</button><button title="Larger text" aria-label="Larger text" onclick="chatSize(1)">A+</button>${S.focus === key ? `<button title="Exit focus (Esc)" aria-label="Exit focus" onclick="focusChat(null)"><svg viewBox="0 0 16 16"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg></button>` : `<button title="Focus: read this chat full screen" aria-label="Focus chat" onclick="focusChat('${key}')"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg></button>`}${fold}</div>`;
+  const tools = `<div class="ctools">${ctxBadge(c.context)}${withPills ? chatHeadIcons(key) : ''}<button title="Smaller text" aria-label="Smaller text" onclick="chatSize(-1)">A−</button><button title="Larger text" aria-label="Larger text" onclick="chatSize(1)">A+</button>${S.focus === key ? `<button title="Exit focus (Esc)" aria-label="Exit focus" onclick="focusChat(null)"><svg viewBox="0 0 16 16"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg></button>` : `<button title="Focus: read this chat full screen" aria-label="Focus chat" onclick="focusChat('${key}')"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg></button>`}${fold}</div>`;
   const head = `<div class="top">${withPills ? `<div>${chatPills(key)}</div>` : `<b>${esc(chatTitle(key))}</b>`}${tools}</div>
       ${c.busy ? `<div class="hint" style="display:flex;align-items:center;gap:8px"><b>working…</b><button class="stopbtn" title="Stop this turn (queued messages to this agent are dropped too)" onclick="stopTurn('${key}', this)">■ Stop</button></div>` : ''}`;
   const msgs = `${chatHTML(c.messages, chatBase(key))}${c.partial && c.partial.text ? `<div class="ag" style="opacity:.75"><div class="chatmd">${md(c.partial.text, chatBase(key), true)}</div></div>` : ''}${!c.messages.length ? `<div class="hint">No messages yet.</div>` : ''}`;

@@ -3,7 +3,7 @@
 Nothing here runs anything heavy on a cluster login node: every remote command is a quick query
 (squeue, sacct, accounts, git show) or a `claude -p --resume` turn that exits when it answers.
 """
-import json, os, re, shlex, shutil, subprocess, sys, threading, time, uuid
+import glob, json, os, re, shlex, shutil, subprocess, sys, threading, time, uuid
 from datetime import datetime
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1401,6 +1401,7 @@ def git_show(proj, wid, commit=None, path=None, worktree=False, idx=0):
 
 SESSIONS = os.path.join(LOCAL, "sessions.json")
 HANDOFF = os.path.join(LOCAL, "handoff.json")  # one-off notes prepended to an agent's next message
+CONTEXT = os.path.join(LOCAL, "context.json")  # key -> {sid, tokens, window, t}: how full each chat's context is
 SESSION_PROMPTS = os.path.join(LOCAL, "session_prompts.json")  # key -> hash of the instructions it has seen
 RUNNING = {}
 RESTART = {"state": None}
@@ -2262,7 +2263,7 @@ def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=Fa
                           "gj": gateway_job(spec["where"]) if (clusters_cfg().get(spec["where"]) or {}).get("gateway") else None}
         proc.stdin.write(prompt)
         proc.stdin.close()
-        new_sid, texts = sid, []
+        new_sid, texts, ctx, window = sid, [], None, None
         for line in proc.stdout:
             try:
                 ev = json.loads(line)
@@ -2270,6 +2271,11 @@ def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=Fa
                 continue
             if ev.get("session_id"):
                 new_sid = ev["session_id"]
+            if ev.get("type") == "assistant" and not ev.get("parent_tool_use_id"):
+                u = (ev.get("message") or {}).get("usage") or {}
+                if u:  # what this call sent in plus what it wrote = the context the next call starts from
+                    ctx = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
+                                                          "cache_creation_input_tokens", "output_tokens"))
             if ev.get("type") == "assistant":
                 for blk in (ev.get("message") or {}).get("content") or []:
                     if blk.get("type") == "text" and blk.get("text", "").strip():
@@ -2279,6 +2285,7 @@ def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=Fa
                 partial["text"] = "\n\n".join(texts)
                 _write_partial(key, partial)
             if ev.get("type") == "result":
+                window = max([int((m or {}).get("contextWindow") or 0) for m in (ev.get("modelUsage") or {}).values()] or [0]) or None
                 final = ev.get("result") or ""
                 if final and (not texts or texts[-1] != final):
                     texts.append(final)
@@ -2289,6 +2296,11 @@ def _run_turn(key, text, attachments, frm=None, depth=0, is_reply=False, auto=Fa
                 s = rjson(SESSIONS, {}) or {}
                 s[key] = new_sid
                 wjson(SESSIONS, s)
+        if new_sid and ctx:
+            with _lock:
+                c = rjson(CONTEXT, {}) or {}
+                c[key] = {"sid": new_sid, "tokens": ctx, "window": window or (c.get(key) or {}).get("window"), "t": now()}
+                wjson(CONTEXT, c)
         if new_sid and proc.returncode == 0:
             with _lock:
                 sp = rjson(SESSION_PROMPTS, {}) or {}
@@ -2353,6 +2365,41 @@ def _write_partial(key, msg):
         wjson(p, msg)
 
 
+def _context_of(key):
+    """How full this chat's Claude session is: saved after each turn; for a local session that has not had a
+    turn since this was added, read once from its transcript (~/.claude/projects/*/<sid>.jsonl)."""
+    sid = (rjson(SESSIONS, {}) or {}).get(key)
+    if not sid:
+        return None
+    c = (rjson(CONTEXT, {}) or {}).get(key)
+    if c and c.get("sid") == sid:
+        return c
+    files = glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), "*", sid + ".jsonl"))
+    if not files:
+        return None  # e.g. a worker whose session lives on a cluster: known after its next turn
+    try:
+        with open(files[0], "rb") as f:
+            f.seek(max(0, os.path.getsize(files[0]) - 400_000))
+            tail = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    for line in reversed(tail):
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        u = (ev.get("message") or {}).get("usage") if ev.get("type") == "assistant" and not ev.get("isSidechain") else None
+        if u:
+            tok = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+            c = {"sid": sid, "tokens": tok, "window": None, "t": ev.get("timestamp", "")}
+            with _lock:
+                all_ = rjson(CONTEXT, {}) or {}
+                all_[key] = c
+                wjson(CONTEXT, all_)
+            return c
+    return None
+
+
 def chat_state(key):
     _mark_unread(key, False)  # the page only fetches chats it is showing
     msgs = chat_load(key)
@@ -2361,7 +2408,8 @@ def chat_state(key):
         spec = {k: v for k, v in agent_spec(key).items() if k in ("where", "cwd", "role")}
     except Exception as e:  # e.g. a merged work: its history can still be read
         spec = {"note": str(e)}
-    return {"messages": msgs, "partial": partial, "busy": bool(RUNNING.get(key)), "spec": spec}
+    c = _context_of(key)
+    return {"messages": msgs, "partial": partial, "busy": bool(RUNNING.get(key)), "spec": spec, "context": c}
 
 
 # ---------------------------------------------------------------- docs + git
