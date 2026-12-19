@@ -193,7 +193,13 @@ details.round{margin:6px 0;border-left:2px solid #E5E7EB;padding-left:8px}detail
 .coderow{display:flex;gap:10px;padding:5px 0;border-top:1px solid #F0F1F3;font-size:13px;line-height:1.5}.coderow:first-child{border-top:0}
 .codelab{flex:0 0 46px;font-size:11px;font-weight:700;color:#1E40AF;padding-top:2px}.codelab.in{color:#6B7280}.codewarn{color:#B45309;font-size:12.5px}
 .docmd .codeblk{white-space:pre;overflow-x:auto;max-width:100%}
-.tabrows{display:flex;flex-direction:column;gap:4px;min-width:0}.tabrow{display:flex;gap:5px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:1px}.tabrow .pill{flex:none;display:inline-flex;align-items:center;max-width:210px}.pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctabs{display:flex;align-items:flex-end;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;min-width:0;margin:-12px -14px 0;padding:7px 10px 0;background:#F7F8FA;border-bottom:1px solid var(--line)}.ctabs::-webkit-scrollbar{display:none}
+.ctitle{font-size:12.5px;font-weight:600;color:#1F2A44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-top:6px}
+.ctab{flex:none;display:inline-flex;align-items:center;gap:5px;max-width:200px;padding:6px 8px 6px 11px;font-size:12px;color:#5B6470;background:#F1F3F5;border:1px solid var(--line);border-bottom:0;border-top:2px solid transparent;border-radius:7px 7px 0 0;cursor:pointer;user-select:none}
+.ctab:hover{background:#E9ECF0;color:#1F242B}.ctab.on{background:#fff;color:#1F2A44;font-weight:600;position:relative;top:1px;margin-bottom:0}
+.ctab .tabx{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;font-weight:600;opacity:0;flex:none}.ctab:hover .tabx,.ctab.on .tabx{opacity:.6}.ctab .tabx:hover{opacity:1;background:rgba(0,0,0,.1)}
+.ctab.lv-orch.on{border-top-color:#1F2A44}.ctab.lv-rq{color:#2F4FB5}.ctab.lv-rq.on{border-top-color:#4C7BF3}.ctab.lv-op{color:#0B7A6E}.ctab.lv-op.on{border-top-color:#0F9F8F}.ctab.lv-work.on{border-top-color:#6B7280}
 .tablab{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9AA3AE;width:58px;flex:none;padding-top:7px}
 .pill.lv-orch{border-color:#1F2A44;color:#1F2A44}.pill.lv-orch.on{background:#1F2A44;color:#fff}
 .pill.lv-rq{border-color:#9DB4F7;color:#2F4FB5}.pill.lv-rq.on{background:#4C7BF3;border-color:#4C7BF3;color:#fff}
@@ -1069,41 +1075,35 @@ function closeTab(k, ev) {
   renderWorks();
 }
 function chatPills(key) {
-  // Row 1: the orchestrator. Then one row per RQ/Op that has open chats: its own chat first (RQ blue, Op teal),
-  // then its open worker chats (grey). Rows scroll sideways instead of wrapping. Colours = type; dots = unread.
+  // Editor-style tabs over the chat: the orchestrator always first (no ×), then every open RQ/Op chat, each followed
+  // by its open worker chats. Double-click a card on the left to open its tab; × closes it (an RQ/Op closes its workers too).
   const tabs = chatTabs();
   if (!key.startsWith('orch:') && !tabs.includes(key)) { tabs.push(key); saveTabs(); }
   const un = (k) => ((S.unread || {})[k] ? NEW : '');
   const groupOf = (k) => { const p = k.split(':'); if (p[0] === 'rq') return p[2]; const r = rqOfWork(p[2]); return r ? r.id : ''; };
-  const keys = [...tabs]; [S.openRq ? `rq:${S.proj}:${S.openRq}` : null, S.open ? `work:${S.proj}:${S.open}` : null].forEach((k) => { if (k && !keys.includes(k)) keys.push(k); });
-  const offered = (k) => !k.startsWith('orch:') && !tabs.includes(k) && k !== key;
-  const pill = (k, cls, label, closable = true) => `<button class="pill ${cls} ${k === key ? 'on' : ''} ${offered(k) ? 'offer' : ''}" title="${esc(label)}" onclick="setChat('${k}')"><span class="pname">${offered(k) ? '+ ' : ''}${esc(label)}</span>${un(k)}${closable && !offered(k) ? `<span class="tabx" title="Close" onclick="closeTab('${k}',event)">×</span>` : ''}</button>`;
-  const groups = []; keys.forEach((k) => { const g = groupOf(k); if (!groups.includes(g)) groups.push(g); });
-  const rowOf = {};
-  const rows = groups.map((g) => {
+  const tab = (k, cls, label, tip, closable = true) => `<div class="ctab ${cls} ${k === key ? 'on' : ''}" role="tab" aria-selected="${k === key}" title="${esc(tip || label)}" onclick="setChat('${k}')" onauxclick="if(event.button===1&&${closable})closeTab('${k}',event)"><span class="pname">${esc(label)}</span>${un(k)}${closable ? `<span class="tabx" title="Close" role="button" aria-label="Close" onclick="closeTab('${k}',event)">×</span>` : ''}</div>`;
+  const groups = []; tabs.forEach((k) => { const g = groupOf(k); if (!groups.includes(g)) groups.push(g); });
+  const out = [tab('orch:' + S.proj, 'lv-orch', 'Orchestrator', 'Orchestrator: the whole project', false)];
+  groups.forEach((g) => {
     const r = g ? itemById(g) : null, rk = g ? `rq:${S.proj}:${g}` : null;
-    const workers = keys.filter((k) => k.startsWith('work:') && groupOf(k) === g);
-    const head = r ? pill(rk, r.type === 'op' ? 'lv-op' : 'lv-rq', itemName(r)) : '<span class="tablab">other</span>';
-    return rowOf[g] = `<div class="tabrow">${head}${workers.map((k) => { const w = (S.P.works || []).find((x) => x.id === k.split(':')[2]); return pill(k, 'lv-work', w ? workName(w) : k.split(':')[2]); }).join('')}</div>`;
+    if (r && tabs.includes(rk)) out.push(tab(rk, r.type === 'op' ? 'lv-op' : 'lv-rq', `${itemNum(r)} · ${r.title || r.question}`, itemName(r)));
+    tabs.filter((k) => k.startsWith('work:') && groupOf(k) === g).forEach((k) => {
+      const w = (S.P.works || []).find((x) => x.id === k.split(':')[2]);
+      out.push(tab(k, 'lv-work', (r ? itemNum(r) + ' › ' : '') + (w ? workName(w) : k.split(':')[2]), w ? `${w.id}: ${w.title || ''}` : k));
+    });
   });
-  // Folded: only the current chat's line (orchestrator, or its RQ/Op with its open workers). Unfolded: every line.
-  const orchRow = `<div class="tabrow">${pill('orch:' + S.proj, 'lv-orch', 'Orchestrator', false)}</div>`;
-  if (S.tabsOpen) return `<div class="tabrows">${orchRow}${rows.join('')}</div>`;
-  return `<div class="tabrows">${key.startsWith('orch:') ? orchRow : rowOf[groupOf(key)] || orchRow}</div>`;
+  setTimeout(() => { const on = document.querySelector('#mainchat .ctab.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, 0);
+  return `<div class="ctabs" role="tablist" onwheel="if(!event.deltaX){this.scrollLeft+=event.deltaY;event.preventDefault()}">${out.join('')}</div>`;
 }
 function chatHeadIcons(key) {
   // Icons beside A− A+: show this chat's card on the left; unfold every open chat line (dot = unread elsewhere).
   if (!S.proj || !/^(orch|rq|work):/.test(key)) return '';
-  const tabs = chatTabs(), g = (k) => { const p = k.split(':'); if (p[0] === 'rq') return p[2]; const r = rqOfWork(p[2]); return r ? r.id : ''; };
-  const mine = key.startsWith('orch:') ? null : g(key);
-  const hidden = tabs.filter((k) => k !== key && (key.startsWith('orch:') || g(k) !== mine) && (S.unread || {})[k]).length || (!key.startsWith('orch:') && (S.unread || {})['orch:' + S.proj]);
   const on = !!(S.wip || {})[key];
   const wipb = key.startsWith('orch:') ? '' : `<button class="wipbtn ${on ? 'on' : ''}" title="${on ? 'Watching (work in progress): click to clear' : 'Watch: mark as work in progress (🔥 on the Works page)'}" aria-label="Watch" aria-pressed="${on}" onclick="toggleWip('${key}')"><svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg></button>`;
   const hon = !!(S.hand || {})[key];
   const handb = key.startsWith('orch:') ? '' : `<button class="wipbtn handbtn ${hon ? 'on' : ''}" title="${hon ? 'Marked to come back to: click to clear' : 'Mark: I was doing this and need to come back (✋ on the Works page)'}" aria-label="Come back to this" aria-pressed="${hon}" onclick="toggleWip('${key}','hand')"><svg viewBox="0 0 16 16"><path d="M5.5 8.5V3.2a.9.9 0 0 1 1.8 0V7.5M7.3 7V2.4a.9.9 0 0 1 1.8 0V7M9.1 7V3a.9.9 0 0 1 1.8 0v4.5M10.9 7.5V5a.9.9 0 0 1 1.8 0v4.3c0 2.6-1.8 4.7-4.4 4.7-1.6 0-2.7-.7-3.6-2L3 9.4a.9.9 0 0 1 1.4-1.1l1.1 1.2"/></svg></button>`;
   const card = key.startsWith('orch:') ? '' : `<button title="Show its card on the left" aria-label="Show card" onclick="showCard('${key}')"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5 6.5h6M5 9.5h4"/></svg></button>`;
-  const all = `<button title="${S.tabsOpen ? 'Show only this chat line' : 'Show all open chats'}" aria-label="All chats" onclick="S.tabsOpen=!S.tabsOpen;rerenderChats()" style="position:relative"><svg viewBox="0 0 16 16"><path d="${S.tabsOpen ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'}"/></svg>${!S.tabsOpen && hidden ? '<span class="newdot" style="position:absolute;top:1px;right:1px;margin:0"></span>' : ''}</button>`;
-  return wipb + handb + card + all;
+  return wipb + handb + card;
 }
 async function stopTurn(key, b) {
   b.disabled = true; b.textContent = 'Stopping…';
@@ -1154,7 +1154,8 @@ function renderChat(el, key, withPills) {
   S.stick = S.stick || {};
   const fold = el.id === 'mainchat' ? `<button title="Hide this chat (fold it to the right edge)" aria-label="Hide chat" onclick="foldChat(true)">»</button>` : '';
   const tools = `<div class="ctools">${ctxBadge(c.context)}${withPills ? chatHeadIcons(key) : ''}<button title="Smaller text" aria-label="Smaller text" onclick="chatSize(-1)">A−</button><button title="Larger text" aria-label="Larger text" onclick="chatSize(1)">A+</button>${S.focus === key ? `<button title="Exit focus (Esc)" aria-label="Exit focus" onclick="focusChat(null)"><svg viewBox="0 0 16 16"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg></button>` : `<button title="Focus: read this chat full screen" aria-label="Focus chat" onclick="focusChat('${key}')"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg></button>`}${fold}</div>`;
-  const head = `<div class="top">${withPills ? `<div>${chatPills(key)}</div>` : `<b>${esc(chatTitle(key))}</b>`}${tools}</div>
+  const head = withPills ? `${chatPills(key)}<div class="top"><div class="ctitle" title="${esc(chatTitle(key))}">${esc(chatTitle(key))}</div>${tools}</div>`
+    : `<div class="top"><b>${esc(chatTitle(key))}</b>${tools}</div>
       ${c.busy ? `<div class="hint" style="display:flex;align-items:center;gap:8px"><b>working…</b><button class="stopbtn" title="Stop this turn (queued messages to this agent are dropped too)" onclick="stopTurn('${key}', this)">■ Stop</button></div>` : ''}`;
   const msgs = `${chatHTML(c.messages, chatBase(key))}${c.partial && c.partial.text ? `<div class="ag" style="opacity:.75"><div class="chatmd">${md(c.partial.text, chatBase(key), true)}</div></div>` : ''}${!c.messages.length ? `<div class="hint">No messages yet.</div>` : ''}`;
   const atts = att.map((a, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#FFF7D6;border:1px solid #F2D675;border-radius:6px;padding:5px 8px"><span class="mono" style="font-size:11px">${esc(a.label)}</span><button aria-label="Remove attachment" onclick="S.attach['${key}'].splice(${i},1);rerenderChats()" style="border:0;background:transparent">×</button></div>`).join('');
