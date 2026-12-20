@@ -2,6 +2,18 @@
 
 What was decided, newest first. One line each, with the date.
 
+## 2026-12-20
+
+- **The user approved moving eend_eda's cluster write paths off the hdd pool onto the nvme pool** (the hdd
+  allocation's grace ends 2026-12-24 14:04; reads stay fine, writes fail). Builder's plan, in this order:
+  1. the agents' session tree and the project clone move first (copy, then a symlink at the old path), because
+     every agent turn and every report writes there;
+  2. `root` in `config/clusters.json` stays as it is while the symlinks do the work — it may only change
+     together with the works' stored paths (see STRUCTURE.md, "root and the works' stored paths move together");
+  3. job outputs, environments and caches are compute's call; `runs/` is already on nvme.
+- Within one Lustre filesystem a rename does **not** move data between pools: the trees must be copied into the
+  nvme path and the originals deleted.
+
 ## 2026-12-17
 
 - **The desk talks to GitHub over HTTPS** (the `gh` credential helper), the clusters over their own SSH keys.

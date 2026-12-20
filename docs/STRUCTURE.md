@@ -162,10 +162,11 @@ desk  ~/Projects/research-desk/  (app repo)
 ├── projects/<p>/ project clones (own repos)
 └── local/        app state, never committed (jobs.json: every work's Slurm jobs; wip.json, hand.json)
 
-Delta + DeltaAI  /path/to/cluster/root/
+Delta + DeltaAI  /path/to/cluster/root/   (`root` in config/clusters.json)
 ├── projects/<p>/works/<id>/   work folders
 ├── espnet-worktrees/<name>/   code, one branch each
 ├── runs/<p>/<id>/             big outputs
+├── claude-projects/           the agents' sessions (~/.claude/projects points here)
 ├── papers/<p>/                old runner, read-only
 └── desk/gpuq/  gpuq-delta/    GPU hold queues
 
@@ -176,6 +177,12 @@ Babel
 
 - owsm_v5: 12 of 13 works moved into `projects/`; exp-013 waits for its job. ctc and contamination still run in `papers/`.
 - GPU hold queues: DeltaAI has GH200 holds, Delta has A40 and A100 holds.
+- **Three of those trees must stay writable or the agents stop**: `claude-projects/` (every turn appends to its
+  session), `projects/` (report.md, status.json, outbox) and the code worktree a worker's session sits in.
+- **`root` and the works' stored paths move together.** Each `work.json` keeps its folder as an absolute path;
+  if `root` changes alone, `work_in_clone()` turns false for every work, the desk starts committing `works/`
+  itself and the cluster keeps doing the same — two writers. Either move the tree and leave a symlink at the old
+  path (nothing in the app changes), or change both at once.
 
 **Babel session:** logging in starts one held job (`desk-gateway` on a CPU compute node, 12 h; partition in `config/clusters.json`). Babel workers run
 inside it and see `/data` (no GPU there: GPU work goes through sbatch, or an interactive GPU job with `srun --pty` on Babel's regular GPU partition, the only one used for GPU jobs; the preemptible one only as a fallback for interactive). When it ends or you're logged off, Babel shows "log in needed" again.
