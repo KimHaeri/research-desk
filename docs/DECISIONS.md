@@ -7,7 +7,9 @@ What was decided, newest first. One line each, with the date.
 - **The user approved moving eend_eda's cluster write paths off the hdd pool onto the nvme pool** (the hdd
   allocation's grace ends 2026-12-24 14:04; reads stay fine, writes fail). Builder's plan, in this order:
   1. the agents' session tree and the project clone move first (copy, then a symlink at the old path), because
-     every agent turn and every report writes there;
+     every agent turn and every report writes there. The user runs `scripts/move_desk_trees.sh <new-root>`
+     with the desk stopped (approved 2026-12-20): it copies, verifies file count and bytes, swaps only then,
+     and keeps each original as `<name>.hdd.bak`. The code worktree is compute's, not the builder's;
   2. `root` in `config/clusters.json` stays as it is while the symlinks do the work — it may only change
      together with the works' stored paths (see STRUCTURE.md, "root and the works' stored paths move together");
   3. job outputs, environments and caches are compute's call; `runs/` is already on nvme.
