@@ -194,12 +194,14 @@ details.round{margin:6px 0;border-left:2px solid #E5E7EB;padding-left:8px}detail
 .codelab{flex:0 0 46px;font-size:11px;font-weight:700;color:#1E40AF;padding-top:2px}.codelab.in{color:#6B7280}.codewarn{color:#B45309;font-size:12.5px}
 .docmd .codeblk{white-space:pre;overflow-x:auto;max-width:100%}
 .pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ctabs{display:flex;align-items:flex-end;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;min-width:0;margin:-12px -14px 0;padding:7px 10px 0;background:#F7F8FA;border-bottom:1px solid var(--line)}.ctabs::-webkit-scrollbar{display:none}
+.ctabs{display:flex;align-items:flex-end;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#C5CBD3 transparent;min-width:0;flex:1;padding:7px 10px 0}
+.ctabwrap{display:flex;align-items:stretch;min-width:0;margin:-12px -14px 0;background:#F7F8FA;border-bottom:1px solid var(--line)}
+.ctabnav{display:none;flex:0 0 26px;border:0;background:transparent;color:#4B5563;font-size:18px;line-height:1;cursor:pointer}.ctabwrap.over .ctabnav{display:block}.ctabnav:hover:not(:disabled){background:#E9ECF0}.ctabnav:disabled{opacity:.25;cursor:default}
 .ctitle{font-size:12.5px;font-weight:600;color:#1F2A44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-top:6px}
 .ctab{flex:none;display:inline-flex;align-items:center;gap:5px;max-width:200px;padding:6px 8px 6px 11px;font-size:12px;color:#5B6470;background:#F1F3F5;border:1px solid var(--line);border-bottom:0;border-top:2px solid transparent;border-radius:7px 7px 0 0;cursor:pointer;user-select:none}
 .ctab:hover{background:#E9ECF0;color:#1F242B}.ctab.on{background:#fff;color:#1F2A44;font-weight:600;position:relative;top:1px;margin-bottom:0}
 .ctab .tabx{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;font-weight:600;opacity:0;flex:none}.ctab:hover .tabx,.ctab.on .tabx{opacity:.6}.ctab .tabx:hover{opacity:1;background:rgba(0,0,0,.1)}
-.ctab.lv-orch.on{border-top-color:#1F2A44}.ctab.lv-rq{color:#2F4FB5}.ctab.lv-rq.on{border-top-color:#4C7BF3}.ctab.lv-op{color:#0B7A6E}.ctab.lv-op.on{border-top-color:#0F9F8F}.ctab.lv-work.on{border-top-color:#6B7280}
+.ctab.lv-orch,.ctab.lv-orch.on{position:sticky;left:-10px;z-index:1;box-shadow:4px 0 5px -3px rgba(0,0,0,.18)}.ctab.lv-orch.on{border-top-color:#1F2A44}.ctab.lv-rq{color:#2F4FB5}.ctab.lv-rq.on{border-top-color:#4C7BF3}.ctab.lv-op{color:#0B7A6E}.ctab.lv-op.on{border-top-color:#0F9F8F}.ctab.lv-work.on{border-top-color:#6B7280}
 .tablab{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9AA3AE;width:58px;flex:none;padding-top:7px}
 .pill.lv-orch{border-color:#1F2A44;color:#1F2A44}.pill.lv-orch.on{background:#1F2A44;color:#fff}
 .pill.lv-rq{border-color:#9DB4F7;color:#2F4FB5}.pill.lv-rq.on{background:#4C7BF3;border-color:#4C7BF3;color:#fff}
@@ -1092,8 +1094,34 @@ function chatPills(key) {
       out.push(tab(k, 'lv-work', (r ? itemNum(r) + ' › ' : '') + (w ? workName(w) : k.split(':')[2]), w ? `${w.id}: ${w.title || ''}` : k));
     });
   });
-  setTimeout(() => { const on = document.querySelector('#mainchat .ctab.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, 0);
-  return `<div class="ctabs" role="tablist" onwheel="if(!event.deltaX){this.scrollLeft+=event.deltaY;event.preventDefault()}">${out.join('')}</div>`;
+  return `<div class="ctabwrap"><button class="ctabnav" data-dir="-1" aria-label="Scroll tabs left" title="Earlier tabs">‹</button><div class="ctabs" role="tablist">${out.join('')}</div><button class="ctabnav" data-dir="1" aria-label="Scroll tabs right" title="More tabs">›</button></div>`;
+}
+function setupTabs(el, key) {
+  // The tab row scrolls by arrows (shown only when tabs overflow), wheel or its thin bar. The header is redrawn while
+  // an agent works, so the position is kept here; it only jumps to the current tab when another chat is picked.
+  const box = $('.ctabs', el); if (!box) return;
+  const navs = [...el.querySelectorAll('.ctabnav')], wrap = box.parentNode;
+  const reveal = () => {
+    const on = $('.ctab.on', box), pin = $('.ctab.lv-orch', box); if (!on || on === pin) return;  // the orchestrator is pinned
+    const b = box.getBoundingClientRect(), r = on.getBoundingClientRect(), left = pin ? pin.getBoundingClientRect().right : b.left;
+    if (r.left < left) box.scrollLeft -= left - r.left + 10; else if (r.right > b.right) box.scrollLeft += r.right - b.right + 10;
+  };
+  const upd = () => {
+    if (!box.clientWidth) return;  // folded chat
+    wrap.classList.toggle('over', box.scrollWidth > wrap.clientWidth + 1);
+    navs[0].disabled = box.scrollLeft <= 1; navs[1].disabled = box.scrollLeft + box.clientWidth >= box.scrollWidth - 1;
+  };
+  navs.forEach((n) => (n.onclick = () => box.scrollBy({ left: n.dataset.dir * Math.max(120, box.clientWidth * 0.7), behavior: 'smooth' })));
+  box.addEventListener('wheel', (e) => {
+    if (e.deltaX || e.ctrlKey || box.scrollWidth <= box.clientWidth) return;
+    box.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1); e.preventDefault();
+  }, { passive: false });
+  upd(); box.scrollLeft = S.tabScroll || 0;
+  if (S.tabOn !== key) { S.tabOn = key; reveal(); }
+  S.tabScroll = box.scrollLeft; upd();
+  box.onscroll = () => { if (box.isConnected && box.clientWidth) { S.tabScroll = box.scrollLeft; upd(); } };
+  if (S.tabObs) S.tabObs.disconnect();
+  S.tabObs = new ResizeObserver(upd); S.tabObs.observe(wrap);  // window or splitter resized
 }
 function chatHeadIcons(key) {
   // Icons beside A− A+: show this chat's card on the left; unfold every open chat line (dot = unread elsewhere).
@@ -1170,7 +1198,7 @@ function renderChat(el, key, withPills) {
   }
   const hd = $('.chathead', el);
   hd.title = spec.where ? 'runs ' + (spec.where === 'local' ? 'on this computer' : 'on ' + spec.where) + ' in ' + (spec.cwd || '') : '';
-  if (el._head !== head) { hd.innerHTML = head; el._head = head; }
+  if (el._head !== head) { hd.innerHTML = head; el._head = head; if (withPills) setupTabs(el, key); }
   if (el._atts !== atts) { $('.atts', el).innerHTML = atts; el._atts = atts; }
   const m = $('.msgs', el);
   if (el._msgs !== msgs) {
