@@ -445,6 +445,7 @@ def poll_cluster(cid, c):
         if len(p) >= 9:
             jobs.append({"id": p[0], "name": p[1], "partition": p[2], "state": p[3], "elapsed": p[4],
                          "limit": p[5], "gres": p[6], "reason": p[7], "start": p[8]})
+    _add_gpus(host, jobs)
     st["jobs"] = jobs
     st["arrays"] = _array_progress(host, jobs)
     st["recent"] = _recent_jobs(host) or ((rjson(CLUSTER_STATE, {}) or {}).get(cid) or {}).get("recent") or []
@@ -487,6 +488,29 @@ def _recent_jobs(host):
                     "mine": state == "CANCELLED" and p[2].strip() == f"CANCELLED by {uid}",
                     "exit": p[3], "elapsed": p[4], "end": p[5]})
     return res[-400:]
+
+
+def _add_gpus(host, jobs):
+    """Set each job's `gpus`: the total it asked for over all its nodes (per task for an array). squeue's %b is per
+    node and empty for --gpus jobs, so read the TRES. Left out when it can't be read; the page then falls back to %b."""
+    if not jobs:
+        return
+    rc, out, _ = ssh(host, "squeue --me -h -O 'JobArrayID:60,tres-alloc:300'")
+    if rc != 0:
+        return
+    by = {}
+    for line in out.splitlines():
+        p = line.split()
+        if len(p) < 2:
+            continue
+        m = re.search(r"gres/gpu=(\d+)", p[1])
+        n = int(m.group(1)) if m else sum(int(x) for x in re.findall(r"gres/gpu:[^=,]+=(\d+)", p[1]))
+        by[p[0]] = n
+        by.setdefault(p[0].split("_")[0], n)
+    for j in jobs:
+        n = by.get(j["id"], by.get(j["id"].split("_")[0]))
+        if n is not None:
+            j["gpus"] = n
 
 
 def _array_progress(host, jobs):

@@ -1376,13 +1376,16 @@ function gpuBar(id) {
   }
   const cap = (c.limits || {}).user_cap_gpus_running;
   if (cap && st.state === 'connected') {
-    const n = (st.jobs || []).filter((j) => j.state === 'RUNNING').reduce((a, j) => a + gresGpus(j.gres), 0);
+    const n = (st.jobs || []).filter((j) => j.state === 'RUNNING').reduce((a, j) => a + jobGpus(j), 0);
     return { segs: [[n, n >= cap ? '#E5484D' : '#3A63D8']], max: cap, text: `${n} / ${cap} GPUs running${n >= cap ? ' · at your cap' : ''}` };
   }
   return null;
 }
 const GPU_TYPE = { 'gpuq-a40': 'A40 48GB', 'gpuq-a100': 'A100 40GB', 'gpuq-hold': 'GH200 96GB' };
 function isGpuqJob(n) { return /^gpuq-(hold|test|a40|a100|i-.+)$/.test(n || ''); }
+// GPUs a queued job asked for: the server's total over all nodes, or squeue's per-node figure when that is missing.
+function jobGpus(j) { return j.gpus ?? gresGpus(j.gres); }
+function gpuCell(j) { const n = jobGpus(j); return n ? `<b>${n}</b>${String(j.id).includes('_') ? ' <span class="hint">per task</span>' : ''}` : '<span class="hint">–</span>'; }
 function gresGpus(g) { const m = String(g || '').match(/gpu(?::[^:,()]+)?:(\d+)/); return m ? +m[1] : 0; }
 function gpuqHTML(q, sq) {
   if (q.error) return `<div class="hint">GPU holds: could not read (${esc(q.error)})</div>`;
@@ -1429,7 +1432,7 @@ function jobsCardHTML() {
       const bad = arr ? Object.entries(arr.ended || {}).filter(([s]) => JOB_BAD.test(s)).reduce((a, [, n]) => a + n, 0) : 0;
       live.push({ cid, id: b, idTxt: b + (isArr && arr ? ` [${done}/${arr.total} done${bad ? `, <span class="jbad">${bad} failed</span>` : ''}]` : isArr ? ` [${run.length} running]` : ''),
         name: lead.name, work: work(cid, b), state: run.length ? 'running' : held ? 'held' : 'pending', reason: run.length ? '' : lead.reason,
-        gres: lead.gres && lead.gres !== '(null)' && lead.gres !== 'N/A' ? lead.gres : '', time: `${lead.elapsed} / ${lead.limit}`,
+        gpus: gpuCell(lead), time: `${lead.elapsed} / ${lead.limit}`,
         where: run.length ? (run.length > 1 ? `${run.length} tasks · ` : '') + lead.reason : (lead.start && lead.start !== 'N/A' ? 'start ~' + lead.start.slice(5, 16).replace('T', ' ') : ''),
         tag: tag(lead.name), stale: st.state === 'stale' });
     });
@@ -1536,7 +1539,7 @@ function jobsCardHTML() {
     + (nbad ? ` · <span class="jbad">${nbad} failed</span>` : '');
   const tagHTML = (t) => t ? ` <span class="jtag ${t}">${t}</span>` : '';
   const row = (j) => `<tr class="${j.stale ? 'jdim' : ''}"><td>${esc(j.cid)}</td><td class="mono">${j.idTxt}</td><td class="mono wrap">${esc(j.name)}${tagHTML(j.tag)}</td><td>${wlink(j.work)}</td>
-    <td><b>${j.state}</b>${j.reason ? ` <span class="hint">${esc(j.reason)}</span>` : ''}</td><td class="mono">${esc(j.gres)}</td><td class="mono">${esc(j.time)}</td><td class="mono wrap">${esc(j.where)}</td></tr>`;
+    <td><b>${j.state}</b>${j.reason ? ` <span class="hint">${esc(j.reason)}</span>` : ''}</td><td>${j.gpus}</td><td class="mono">${esc(j.time)}</td><td class="mono wrap">${esc(j.where)}</td></tr>`;
   const erow = (e) => { const s = (e.sacct || '').split(/[ |]/)[0]; return `<tr class="jdim"><td>${esc(e.cluster || '')}</td><td class="mono">${esc(e.id)}</td><td class="mono wrap">${esc((e.name || '').slice(0, 60))}${tagHTML(tag(e.name))}</td><td>${wlink(e)}</td>
     <td><b class="${JOB_BAD.test(s) ? 'jbad' : ''}">${esc(s.toLowerCase() || 'ended')}</b> <span class="hint">${esc((e.sacct || '').replace(/^\S+\s*/, ''))}</span></td><td></td><td class="mono">${esc(e.t.slice(11, 16))}</td><td></td></tr>`; };
   return `<article class="card cpanel">
@@ -1553,7 +1556,7 @@ function renderComputeMech() {
       ? `<button class="btn" onclick="term('${id}')" title="Shell over the shared connection">${IC.term} Terminal</button>${id !== 'babel' ? `<a class="btn" href="${vscode(c.host, c.root || '/')}" title="Open ${esc(c.root || '')} in VS Code">${IC.code} VS Code</a>` : ''}<button class="btn" onclick="logout('${id}')" title="Close the shared SSH connection">${IC.off}</button>`
       : lg.state === 'waiting' ? `<button class="btn on" onclick="login('${id}')">${IC.wait} Waiting for Duo…</button>` : `<button class="btn go" onclick="login('${id}')">${IC.key} ${lg.state === 'timeout' ? 'Retry login' : 'Log in'}</button>`;
     const stTxt = state === 'connected' ? 'connected' : c.disabled ? esc(c.disabled) : lg.state === 'waiting' ? 'answer the password and Duo prompts in Terminal' : 'log in needed';
-    const jt = jobs.length ? `<div class="tblbox" style="overflow-x:auto"><table class="tbl jobs"><tr><th>job</th><th>name</th><th>partition</th><th>state</th><th>elapsed / limit</th><th>start · reason</th></tr>${jobs.map((j) => `<tr><td class="mono">${esc(j.id)}</td><td class="mono wrap">${esc(j.name)}</td><td>${esc(j.partition)}</td><td><b>${esc(j.state)}</b></td><td class="mono">${esc(j.elapsed)} / ${esc(j.limit)}</td><td>${j0(j.start || '') ? esc(j.start.slice(5, 16).replace('T', ' ')) + ' · ' : ''}${esc(j.reason || '')}</td></tr>`).join('')}</table></div>` : `<div class="hint">${state === 'connected' ? 'No jobs in the queue.' : ''}</div>`;
+    const jt = jobs.length ? `<div class="tblbox" style="overflow-x:auto"><table class="tbl jobs"><tr><th>job</th><th>name</th><th>partition</th><th>GPUs</th><th>state</th><th>elapsed / limit</th><th>start · reason</th></tr>${jobs.map((j) => `<tr><td class="mono">${esc(j.id)}</td><td class="mono wrap">${esc(j.name)}</td><td>${esc(j.partition)}</td><td>${gpuCell(j)}</td><td><b>${esc(j.state)}</b></td><td class="mono">${esc(j.elapsed)} / ${esc(j.limit)}</td><td>${j0(j.start || '') ? esc(j.start.slice(5, 16).replace('T', ' ')) + ' · ' : ''}${esc(j.reason || '')}</td></tr>`).join('')}</table></div>` : `<div class="hint">${state === 'connected' ? 'No jobs in the queue.' : ''}</div>`;
     const envs = Object.entries(c.envs || {}).map(([n, e]) => `<li><span class="mono">${esc(n)}</span> <span class="hint">${esc(e.for || '')}</span></li>`).join('');
     const parts = Object.entries(c.partitions || {}).map(([n, p]) => `<span class="chip" title="${esc(JSON.stringify(p))}">${esc(n)}${p.gpu ? ' · ' + esc(p.gpu) : ''}${p.preempt ? ' · preempt' : ''}</span>`).join('');
     const open = !!(S.cOpen || {})[id], q = st.gpuq && !st.gpuq.error ? st.gpuq : null, hs = (q && q.holds) || [];
