@@ -187,7 +187,7 @@ Babel
   itself and the cluster keeps doing the same — two writers. Either move the tree and leave a symlink at the old
   path (nothing in the app changes), or change both at once.
 
-**Babel session:** logging in starts one held job (`desk-gateway` on a CPU compute node, 12 h; partition in `config/clusters.json`). Babel workers run
+**Babel session:** logging in starts one held job (`desk-gateway` on a CPU compute node; partition in `config/clusters.json`). Babel workers run
 inside it and see `/data` (no GPU there: GPU work goes through sbatch, or an interactive GPU job with `srun --pty` on Babel's regular GPU partition, the only one used for GPU jobs; the preemptible one only as a fallback for interactive). When it ends or you're logged off, Babel shows "log in needed" again.
 
 ## How a result reaches you

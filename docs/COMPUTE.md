@@ -108,7 +108,7 @@ Commands on the login node: `gpuq add <script> --gpus N --minutes M [--gpu a40|a
 ```
  Babel login node ── light commands only (ls, cat, git, Slurm) ── /data NOT visible
    │
-   └── session job "desk-gateway" (CPU partition from clusters.json → gateway, no GPU, 2 CPU, 32 GB, 12 h)
+   └── session job "desk-gateway" (CPU partition from clusters.json → gateway, no GPU)
          └── srun --overlap ─► agent turns, anything touching /data (clones in <root>/projects),
                                the Terminal button, and the desk's other commands while it runs
 ```
