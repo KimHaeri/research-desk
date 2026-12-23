@@ -2,9 +2,11 @@
 """Change a project's research questions (rqs.json) through the desk, so edits never clobber each other.
 
     python3 tools/rq.py <project> list
-    python3 tools/rq.py <project> new "<question>" [--idea] [--in <rq-or-op>] [--from "<source>"] [--notes "<text>"]
+    python3 tools/rq.py <project> new "<question>" --title "<short name>" [--idea] [--in <rq-or-op>] [--from "<source>"] [--notes "<text>"]
         (--idea --in rq1: an idea for a new work inside rq1, rather than a new RQ)
-    python3 tools/rq.py <project> set <rq> [--question ...] [--status idea|open|dropped] [--notes ...]
+        Title: a few plain words naming the topic, in English, at most 60 characters (required, for ideas and Ops too). The
+        question holds the details; the card shows them right under the title when opened.
+    python3 tools/rq.py <project> set <rq> [--title ...] [--question ...] [--status idea|open|dropped] [--notes ...]
     python3 tools/rq.py <project> draft <rq> "<proposed conclusion, with the table it rests on>"
     python3 tools/rq.py <project> attach <rq> <work-id>        (detach: same form)
     python3 tools/rq.py <project> ref <rq> <paper> "<why it matters for this RQ>"
@@ -17,7 +19,7 @@
         (common setup shared by its works, free-form keys; key= with nothing removes a key)
 
 Ops (an artifact that RQ works consume: cache, kept-corpus list, training setup), ids op1, op2...:
-    python3 tools/rq.py <project> new-op "<spec>" [--title "<short name>"] [--status "in progress"|done]
+    python3 tools/rq.py <project> new-op "<spec>" --title "<short name>" [--status "in progress"|done]
     python3 tools/rq.py <project> set <op> [--status "in progress"|done] [--title ...] [--question ...]
     python3 tools/rq.py <project> version <op> <path> [--commit <hash>] [--label v2]   (clears checks)
     python3 tools/rq.py <project> check <op> <name> pass|fail ["<note>"]
@@ -71,7 +73,7 @@ def main():
     pos, o = opts(rest)
     body = {"project": proj, "op": op}
     if op == "new":
-        body.update(question=pos[0] if pos else "", source=o.get("from", ""), notes=o.get("notes", ""), status=o.get("status", "open"),
+        body.update(question=pos[0] if pos else "", title=o.get("title", ""), source=o.get("from", ""), notes=o.get("notes", ""), status=o.get("status", "open"),
                     parent=o.get("in", ""))
     elif op == "new-op":
         body.update(op="new", type="op", question=pos[0] if pos else "", title=o.get("title", ""), notes=o.get("notes", ""),

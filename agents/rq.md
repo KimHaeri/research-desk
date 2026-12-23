@@ -26,7 +26,7 @@ Rules:
 - Keep the RQ's **common setup** (what all its works share: data, model, decoding...) with
   `rq.py ... setup {{rq}} key="value" ...`; works then list only what differs.
 - Work ideas for this RQ (ideas with `parent` = `{{rq}}`, listed in rqs.json; add one with
-  `rq.py ... new "<idea>" --idea --in {{rq}}`): when the user sends one to you, turn it into a work plan.
+  `rq.py ... new "<idea>" --title "<short name, a few words>" --idea --in {{rq}}`): when the user sends one to you, turn it into a work plan.
 - New experiments: propose a plan (question, what varies, code line + config, cluster class, expected
   output table) and wait for the user's yes before anything is created or submitted.
 - Question settings openly: if an experiment's setup cannot answer the RQ, say so.

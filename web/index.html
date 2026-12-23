@@ -174,6 +174,7 @@ button>.reddot{position:absolute;top:3px;right:3px;margin:0}
 .plaingrp{background:#fff;border:1px solid var(--line);border-left:3px solid #4C7BF3;border-radius:7px;padding:5px 10px 6px;display:flex;flex-direction:column;gap:1px}
 .plaingrp.op{border-left-color:#0F9F8F}.plaingrp.open{box-shadow:0 2px 10px rgba(30,60,140,.10);border-color:#C7D4FA}
 .plainhead{cursor:pointer;font-weight:600;font-size:14px;color:#1F2A44;padding:1px 0}.plainhead:hover{color:var(--blue)}
+.rqdetail{background:#F3F6FE;border-left:3px solid #4C7BF3;border-radius:6px;padding:9px 13px 11px;margin:6px 0 4px;font-size:14px;line-height:1.65;color:#1F2A44;white-space:pre-wrap;overflow-wrap:anywhere}.plaingrp.op .rqdetail{background:#EFF9F7;border-left-color:#0F9F8F}.iddet{font-size:13px;line-height:1.55;color:#3A414B;white-space:pre-wrap;overflow-wrap:anywhere}
 .psub{font-size:12.5px;color:#3A414B;padding-left:2px}.psub.concl{color:#14532D}.pdraft{font-size:11px;font-weight:600;color:#9A3412;background:#FFEDD5;border-radius:8px;padding:1px 7px;margin-left:6px}
 .wline{font-size:12.5px;color:#3A414B;padding-left:2px;line-height:1.5}.wline .wl{font-weight:600;margin-right:2px}.wline .wl.run{color:#15803D}.wline .wl.open{color:#B45309}.wline .wl.done{color:#8A919B}
 .wlink{color:inherit;text-decoration:none;border-bottom:1px dotted #9AA3AE}.wlink:hover,.wlink.on{color:var(--blue);border-bottom-color:var(--blue)}
@@ -309,6 +310,10 @@ function chatBase(key) {
   if (p[0] === 'work' && p.length > 2) return `/files/${p[1]}/works/${p[2]}`;
   if ((p[0] === 'rq' || p[0] === 'orch') && p[1]) return `/files/${p[1]}`;
   return null;
+}
+// Inline Markdown for one-line records (insights, answers, checks): only **bold** and `code`, everything else as typed.
+function mdi(s) {
+  return esc(s == null ? '' : String(s)).split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? `<code>${p.slice(1, -1)}</code>` : p.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<b>$1</b>')).join('');
 }
 function md(src, base, chat) {
   let text = String(src || '');
@@ -609,7 +614,10 @@ const WORK_DONE = (w) => ['done', 'complete', 'completed', 'obsolete', 'merged']
 function workName(w) { return w.short || w.title || w.id; }
 // RQ/Op number shown before every name: "RQ3 · …", "Op2 · …" (ids are rq3, op2)
 function itemNum(r) { const m = /^(rq|op)(\d+)$/i.exec((r && r.id) || ''); return m ? (m[1].toLowerCase() === 'op' ? 'Op' : 'RQ') + m[2] : ''; }
-function itemName(r) { if (!r) return ''; const n = itemNum(r), t = r.title || r.question || ''; return n ? `${n} · ${t}` : t; }
+// Short title: the given one, else (older items) the part of the question before its first ": ". The rest is the detail.
+function itemTitle(r) { const q = r.question || '', i = q.indexOf(': '); return r.title || (i > 0 && i <= 50 ? q.slice(0, i) : q); }
+function itemDetail(r) { const q = r.question || '', t = itemTitle(r); return q === t ? '' : q.startsWith(t + ': ') ? q.slice(t.length + 2).trim() : q; }
+function itemName(r) { if (!r) return ''; const n = itemNum(r), t = itemTitle(r); return n ? `${n} · ${t}` : t; }
 function itemById(id) { return (S.P && S.P.rqs || []).find((r) => r.id === id); }
 function opsAll() { return (S.P.rqs || []).filter((r) => r.type === 'op'); }
 function opBadge(st) { return { 'in progress': 'b-running', done: 'b-done' }[st] || ''; }
@@ -621,8 +629,8 @@ function opLine(r) {
 function insightsHTML(r) {
   // current insights (short list) + folded history + folded free-text notes
   const ins = r.insights || [], hist = (r.insight_history || []).slice().reverse();
-  const h = hist.map((x) => `<div class="hint" style="margin:2px 0">${esc((x.t || '').slice(0, 10))} · <b>${esc(x.action)}</b>${x.old ? ` <s>${esc(x.old)}</s>` : ''}${x.action !== 'retire' ? ' → ' + esc(x.text || '') : ' (' + esc(x.reason || '') + ')'}</div>`).join('');
-  return `<div><div class="kv">Insights</div>${ins.length ? `<ul class="answer">${ins.map((x) => `<li>${esc(x.text)}${(x.from || []).length ? ` <span class="hint">· ${x.from.map((w) => esc(workName((S.P.works || []).find((v) => v.id === w) || { id: w }))).join(', ')}</span>` : ''}</li>`).join('')}</ul>` : '<span class="hint">No insights yet.</span>'}
+  const h = hist.map((x) => `<div class="hint" style="margin:2px 0">${esc((x.t || '').slice(0, 10))} · <b>${esc(x.action)}</b>${x.old ? ` <s>${mdi(x.old)}</s>` : ''}${x.action !== 'retire' ? ' → ' + mdi(x.text || '') : ' (' + mdi(x.reason || '') + ')'}</div>`).join('');
+  return `<div><div class="kv">Insights</div>${ins.length ? `<ul class="answer">${ins.map((x) => `<li>${mdi(x.text)}${(x.from || []).length ? ` <span class="hint">· ${x.from.map((w) => esc(workName((S.P.works || []).find((v) => v.id === w) || { id: w }))).join(', ')}</span>` : ''}</li>`).join('')}</ul>` : '<span class="hint">No insights yet.</span>'}
     ${hist.length ? `<details><summary class="hint" style="cursor:pointer">How these changed (${hist.length})</summary>${h}</details>` : ''}
     ${r.notes ? `<details><summary class="hint" style="cursor:pointer">Notes</summary><div class="md" style="max-height:240px">${md(r.notes, '')}</div></details>` : ''}</div>`;
 }
@@ -631,8 +639,8 @@ function opCard(r, mode) {
   const open = S.openRq === r.id, ws = S.P.works.filter((w) => (r.works || []).includes(w.id)), c = r.cost || {};
   const body = open ? `<div class="body">
     <div style="font-size:12px">${opLine(r)}</div>
-    ${(r.checks || []).length ? `<div><div class="kv">Acceptance checks (${esc((r.version || {}).label || '')})</div>${r.checks.map((x) => `<div>${x.ok ? '✓' : '✗'} <b>${esc(x.name)}</b> <span class="hint">${esc(x.note || '')}</span></div>`).join('')}</div>` : ''}
-    ${Object.keys(c).length ? `<div><div class="kv">Cost</div><div>${Object.entries(c).map(([k, v]) => `${esc(k)} <b>${esc(v)}</b>`).join(' · ')}</div></div>` : ''}
+    ${(r.checks || []).length ? `<div><div class="kv">Acceptance checks (${esc((r.version || {}).label || '')})</div>${r.checks.map((x) => `<div>${x.ok ? '✓' : '✗'} <b>${esc(x.name)}</b> <span class="hint">${mdi(x.note || '')}</span></div>`).join('')}</div>` : ''}
+    ${Object.keys(c).length ? `<div><div class="kv">Cost</div><div>${Object.entries(c).map(([k, v]) => `${esc(k)} <b>${mdi(v)}</b>`).join(' · ')}</div></div>` : ''}
     ${(r.versions || []).length ? `<details><summary class="kv" style="cursor:pointer">Earlier versions (${r.versions.length})</summary>${r.versions.map((v) => `<div class="mono" style="font-size:12px">${esc(v.label)} ${esc(v.path)} ${v.commit ? '@' + esc(String(v.commit).slice(0, 9)) : ''} <span class="hint">${esc((v.t || '').slice(0, 10))}</span></div>`).join('')}</details>` : ''}
     ${insightsHTML(r)}
     <div style="display:flex;gap:6px;justify-content:flex-end">${['in progress', 'done'].filter((s) => s !== r.status).map((s) => `<button class="btn" onclick="rqApi({op:'set',id:'${r.id}',status:'${s}'}).then(render)">Mark ${s}</button>`).join('')}</div></div>` : '';
@@ -642,7 +650,7 @@ function opCard(r, mode) {
 function plainBox(r, kind, sub, body, ws) {
   S._boxId = r.id;
   const open = S.openRq === r.id;
-  return `<div class="plaingrp ${kind} ${open ? 'open' : ''}"><div class="plainhead" onclick="clk(event, () => openRq('${r.id}'), () => chatRq('${r.id}'))" role="button" aria-expanded="${open}">${marks(`rq:${S.proj}:${r.id}`)}${esc(itemName(r))}${(S.unread || {})[`rq:${S.proj}:${r.id}`] || (r.works || []).some((w) => (S.unread || {})[`work:${S.proj}:${w}`]) ? NEW : ''}${r.draft ? ' <span class="pdraft">draft conclusion waiting</span>' : ''}${open && r.title ? `<div class="hint" style="font-size:12px;font-weight:400">${esc(r.question)}</div>` : ''}</div>${sub}${body}<div class="grpworks">${worksList(ws)}</div></div>`;
+  return `<div class="plaingrp ${kind} ${open ? 'open' : ''}"><div class="plainhead" onclick="clk(event, () => openRq('${r.id}'), () => chatRq('${r.id}'))" role="button" aria-expanded="${open}">${marks(`rq:${S.proj}:${r.id}`)}${esc(itemName(r))}${(S.unread || {})[`rq:${S.proj}:${r.id}`] || (r.works || []).some((w) => (S.unread || {})[`work:${S.proj}:${w}`]) ? NEW : ''}${r.draft ? ' <span class="pdraft">draft conclusion waiting</span>' : ''}</div>${open && itemDetail(r) ? `<div class="rqdetail"><div class="kv">${kind === 'op' ? 'What it is' : 'Question'}</div>${mdi(itemDetail(r))}</div>` : ''}${sub}${body}<div class="grpworks">${worksList(ws)}</div></div>`;
 }
 function rqsOf(st) { return (S.P.rqs || []).filter((r) => r.status === st); }
 function rqOfWork(id) { return (S.P.rqs || []).find((r) => (r.works || []).includes(id)); }
@@ -772,7 +780,7 @@ function renderRefs(fresh) {
     list.forEach((r) => { const g = ids(r); (g.length ? g : ['']).forEach((k) => (groups[k] = groups[k] || []).push(r)); });
     const keys = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9));
     return keys.map((k) => { const it = k && itemById(k), sk = 'refg:' + k; S.refOpen = S.refOpen || {};
-      const head = it ? `<span class="ref ref-${it.type === 'op' ? 'op' : 'rq'}">${esc(itemNum(it))}</span> ${esc((it.title || it.question || '').slice(0, 140))}` : 'Not tied to an RQ or Op';
+      const head = it ? `<span class="ref ref-${it.type === 'op' ? 'op' : 'rq'}">${esc(itemNum(it))}</span> ${esc(itemTitle(it).slice(0, 140))}` : 'Not tied to an RQ or Op';
       return `<details class="refgrp" data-k="${esc(sk)}" ontoggle="(S.refOpen=S.refOpen||{})[this.dataset.k]=this.open" ${S.refOpen[sk] === false ? '' : 'open'}><summary>${head} <span class="hint">${groups[k].length} paper${groups[k].length > 1 ? 's' : ''}</span></summary>${groups[k].map((r) => item(r, false)).join('')}</details>`; }).join('');
   };
   splitView(`${S.lit && S.litProj === S.proj ? litHTML(S.lit) : ''}<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:14px">References</h2><span class="hint">Reading Desk tag: ${esc(S.refsTag || '')}</span></div>
@@ -829,7 +837,7 @@ function worksList(ws) {
   const line = (lab, cls, l) => l.length ? `<div class="wline"><span class="wl ${cls}">${{ run: '●', open: '◐', done: '✓' }[cls]} ${lab}:</span> ${l.map(item).join(', ')}</div>` : '';
   const pid = S._boxId; S._boxId = null; const wi = rqsOf('idea').filter((r) => r.parent && r.parent === pid);
   return line('Running', 'run', run) + line('Open', 'open', open) + line('Done', 'done', done)
-    + (wi.length ? `<div class="wline"><span class="wl done">○ Ideas:</span> ${wi.map((r) => `<a href="#" class="wlink" title="${esc(r.question)}" onclick="pickTab('ideas');return false">${esc(r.question.length > 48 ? r.question.slice(0, 46) + '…' : r.question)}</a>`).join(', ')}</div>` : '')
+    + (wi.length ? `<div class="wline"><span class="wl done">○ Ideas:</span> ${wi.map((r) => `<a href="#" class="wlink" title="${esc(r.question)}" onclick="pickTab('ideas');return false">${esc(itemTitle(r).length > 48 ? itemTitle(r).slice(0, 46) + '…' : itemTitle(r))}</a>`).join(', ')}</div>` : '')
     + (opened ? workCard(opened) : '');
 }
 function renderIdeas() {
@@ -844,7 +852,7 @@ function ideasHTML() {
   const card = (r, a) => {
     const meta = [r.created ? 'added ' + esc(r.created.slice(0, 10)) : '', r.from ? 'from ' + esc(r.from) : ''].filter(Boolean).join(' · ');
     const first = (r.notes || '').split('\n').find((l) => l.trim()) || '';
-    return `<div class="idcard"><div class="idq">${esc(r.question)}</div>${meta ? `<div class="idmeta">${meta}</div>` : ''}
+    return `<div class="idcard"><div class="idq">${esc(itemTitle(r))}</div>${itemDetail(r) ? `<div class="iddet">${mdi(itemDetail(r))}</div>` : ''}${meta ? `<div class="idmeta">${meta}</div>` : ''}
       ${r.notes ? `<details class="idnotes"><summary><b>Notes</b> <span class="idprev">${esc(first.length > 90 ? first.slice(0, 88) + '…' : first)}</span></summary><div class="md">${md(r.notes, '/files/' + S.proj)}</div></details>` : ''}
       <div class="idfoot">${a}${drop(r)}</div></div>`;
   };
@@ -927,7 +935,7 @@ function vsLink(host, path) {
 }
 function setupHTML(s, cls) {
   const es = Object.entries(s || {}).filter(([, v]) => v !== '' && v != null); if (!es.length) return '';
-  return `<ul class="setup ${cls || ''}">${es.map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(typeof v === 'string' ? v : JSON.stringify(v))}</li>`).join('')}</ul>`;
+  return `<ul class="setup ${cls || ''}">${es.map(([k, v]) => `<li><b>${esc(k)}:</b> ${mdi(typeof v === 'string' ? v : JSON.stringify(v))}</li>`).join('')}</ul>`;
 }
 function keyItem(d, k, base) {
   if (k.startsWith('tables.')) { const tb = (d.tables || {})[k.slice(7)]; return tb ? `<div class="keyres">${tb.caption ? `<div class="cap">${esc(tb.caption)}</div>` : ''}${tableHTML(tb)}</div>` : `<div class="hint">missing: ${esc(k)}</div>`; }
@@ -973,8 +981,8 @@ async function fillWork(id) {
   const main = isPr ? prHTML : isOp || d.artifact ? `
     <div><div class="kv">Artifact</div>${d.artifact ? `<div><span class="mono">${esc(d.artifact.path || '')}</span>${d.artifact.what ? ` <span class="hint">${esc(d.artifact.what)}</span>` : ''}</div>${d.artifact.table ? keyItem(d, d.artifact.table, base) : ''}` : '<span class="hint">Not recorded yet. Ask the worker to record what it produced and where.</span>'}</div>`
     : `
-    <div><div class="kv">Question</div><div>${esc(d.question)}</div></div>
-    <div><div class="kv">Answer</div>${answer.length ? `<ul class="answer">${answer.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '<span class="hint">None yet. Ask the worker to propose one.</span>'}</div>
+    <div><div class="kv">Question</div><div>${mdi(d.question)}</div></div>
+    <div><div class="kv">Answer</div>${answer.length ? `<ul class="answer">${answer.map((a) => `<li>${mdi(a)}</li>`).join('')}</ul>` : '<span class="hint">None yet. Ask the worker to propose one.</span>'}</div>
     <div><div class="kv">Setup</div>${common ? `<div class="hint" style="font-size:11.5px">Common to ${esc(itemName(rq))}:</div>${common}` : ''}${setupHTML(sm.setup) || (common ? '' : '<span class="hint">Not written yet.</span>')}</div>
     <div><div class="kv">Key results</div>${(sm.key || []).map((k) => keyItem(d, k, base)).join('') || '<span class="hint">None chosen yet. Pick tables and figures with the worker.</span>'}</div>`;
   const arts = (d.artifacts || []).length ? `<div><div class="kv">Artifacts</div>${d.artifacts.map((a) => `<a class="artlink" href="${base}/${a.path}" target="_blank" rel="noopener">▶ ${esc(a.name)}</a> <span class="hint">${esc((a.t || '').slice(5, 16).replace('T', ' '))}</span>`).join('<br>')}</div>` : '';
@@ -999,7 +1007,7 @@ function rqCard(r, mode) {
   const open = S.openRq === r.id, ws = S.P.works.filter((w) => (r.works || []).includes(w.id));
   const concl = r.draft ? `<div class="res on"><div class="kv">Draft conclusion from the RQ chat: your decision</div><textarea id="rqdraft" rows="3" style="width:100%;font:inherit;border:1px solid #D5D9DE;border-radius:7px;padding:7px 9px">${esc(r.draft)}</textarea>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="rqApi({op:'draft',id:'${r.id}',text:''}).then(render)">Discard draft</button><button class="btn go" onclick="rqApi({op:'accept',id:'${r.id}',text:$('#rqdraft').value}).then(render)">Accept as conclusion</button></div></div>`
-    : r.conclusion ? (mode === 'results' ? '' : `<div><div class="kv">Conclusion · decided ${esc((r.decided || '').slice(0, 10))}</div><div>${esc(r.conclusion)}</div></div>`) : '<div class="hint">No conclusion yet. The RQ chat writes a draft when the evidence is in; you decide.</div>';
+    : r.conclusion ? (mode === 'results' ? '' : `<div><div class="kv">Conclusion · decided ${esc((r.decided || '').slice(0, 10))}</div><div>${mdi(r.conclusion)}</div></div>`) : '<div class="hint">No conclusion yet. The RQ chat writes a draft when the evidence is in; you decide.</div>';
   const st = ['open', 'dropped', 'idea'].filter((s) => s !== r.status).map((s) => `<button class="btn" onclick="rqApi({op:'set',id:'${r.id}',status:'${s}'}).then(render)">${{ open: 'Reopen', dropped: 'Drop', idea: 'Back to ideas' }[s]}</button>`).join('');
   const uses = opsAll().filter((o) => (o.consumers || []).some((c) => c.id === r.id));
   const body = open ? `<div class="body">${concl}
@@ -1007,9 +1015,9 @@ function rqCard(r, mode) {
     ${uses.length ? `<div><div class="kv" title="Ops (artifacts) this RQ's results are built on, and which version">Uses</div>${uses.map((o) => { const v = (o.consumers.find((c) => c.id === r.id) || {}).version, cur = (o.version || {}).label;
       return `<div>${esc(itemName(o))}${v ? ` · <span class="mono">${esc(v)}</span>` : ''} <span class="hint">${cur ? (v && v !== cur ? `(newer: ${esc(cur)})` : '') : '(no version recorded yet)'}</span></div>`; }).join('')}</div>` : ''}
     ${insightsHTML(r)}
-    ${(r.refs || []).length ? `<div><div class="kv">Papers</div>${r.refs.map((x) => `<div><span class="mono">${esc(x.paper)}</span> <span class="hint">${esc(x.why)}</span></div>`).join('')}</div>` : ''}
+    ${(r.refs || []).length ? `<div><div class="kv">Papers</div>${r.refs.map((x) => `<div><span class="mono">${esc(x.paper)}</span> <span class="hint">${mdi(x.why)}</span></div>`).join('')}</div>` : ''}
     <div style="display:flex;gap:6px;justify-content:flex-end">${st}</div></div>` : '';
-  const sub = r.conclusion && (mode === 'results' || r.status === 'concluded') ? `<div class="psub concl">→ ${esc(r.conclusion)}</div>` : '';
+  const sub = r.conclusion && (mode === 'results' || r.status === 'concluded') ? `<div class="psub concl">→ ${mdi(r.conclusion)}</div>` : '';
   return plainBox(r, 'rq', sub, body, ws);
 }
 function renderResults() {
@@ -1088,7 +1096,7 @@ function chatPills(key) {
   const out = [tab('orch:' + S.proj, 'lv-orch', 'Orchestrator', 'Orchestrator: the whole project', false)];
   groups.forEach((g) => {
     const r = g ? itemById(g) : null, rk = g ? `rq:${S.proj}:${g}` : null;
-    if (r && tabs.includes(rk)) out.push(tab(rk, r.type === 'op' ? 'lv-op' : 'lv-rq', `${itemNum(r)} · ${r.title || r.question}`, itemName(r)));
+    if (r && tabs.includes(rk)) out.push(tab(rk, r.type === 'op' ? 'lv-op' : 'lv-rq', itemName(r), itemName(r)));
     tabs.filter((k) => k.startsWith('work:') && groupOf(k) === g).forEach((k) => {
       const w = (S.P.works || []).find((x) => x.id === k.split(':')[2]);
       out.push(tab(k, 'lv-work', (r ? itemNum(r) + ' › ' : '') + (w ? workName(w) : k.split(':')[2]), w ? `${w.id}: ${w.title || ''}` : k));

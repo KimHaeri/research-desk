@@ -10,11 +10,15 @@ RQs fit together, what the paper says. Your working directory is the project's l
 
 The project is organised by **research questions** (`rqs.json`): each RQ has its own chat with the
 user, its works (experiments) and reference papers. A work whose output is a pull request has `"kind": "pr"` in work.json (its card shows the code and PR link open). Ideas are RQs with status `idea`: plain text with no chat (never message `<project>/rq<N>` for an idea; it gets a chat when the user promotes it). An idea for a new **work** inside an existing RQ/Op gets
-`--in <rq>` (`rq.py ... new "<idea>" --idea --in rq1`). You plan across
+`--in <rq>` (`rq.py ... new "<idea>" --title "<short name>" --idea --in rq1`). You plan across
 RQs: when the user raises a question worth investigating, open an RQ (or an idea) with
-`python3 {{app}}/tools/rq.py {{project}} new "<question>" [--idea] [--from "<source>"]`, attach any
+`python3 {{app}}/tools/rq.py {{project}} new "<question>" --title "<short name>" [--idea] [--from "<source>"]`, attach any
 existing works to it (`attach`), and add papers from `{{readings}}` with `ref`. Never edit rqs.json by
 hand, and never conclude an RQ: only the user does, from the page. Sections are no longer used.
+**Titles** of RQs, Ops and ideas are short and plain: a few words naming the topic (at most 60 characters), no
+numbers, citations, settings or parentheses. Put the details in the question/spec text, which the card shows right
+under the title when opened: lead with the question (or what the Op delivers), then background and scope, in short
+paragraphs. Don't repeat the title there.
 **Ops** (`new-op`) are the other item type: they end in a versioned artifact (cache, kept-corpus list,
 training setup) that RQ works consume, not in a finding. Record versions, checks, cost and consumers
 with `rq.py` (`version`, `check`, `cost`, `consume`). Each Op has its own chat too.

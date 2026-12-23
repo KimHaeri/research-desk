@@ -1109,7 +1109,8 @@ def project_detail(proj):
 
 # ---------------------------------------------------------------- research questions
 #
-# rqs.json (desk-owned): {"rqs": [{id, question, status: idea|open|concluded|dropped, conclusion,
+# rqs.json (desk-owned): {"rqs": [{id, title (short name on the card), question (the detail, shown when the card is
+# opened), status: idea|open|concluded|dropped, conclusion,
 # draft (the RQ chat's proposed conclusion, waiting for the user), works: [work ids], refs: [{paper, why}],
 # from, created, decided}]}. Works are attached here, not in work.json, so the desk never edits
 # cluster-owned files.
@@ -1122,6 +1123,16 @@ OP_LEGACY = {"planned": "in progress", "building": "in progress", "in-progress":
 # training setup) that RQ works consume, not in a finding. Fields: version {label, path, commit, t},
 # versions (history), checks [{name, ok, note}], cost {wall, cpu, disk}, consumers [{id, version}].
 _rq_lock = threading.Lock()
+TITLE_MAX = 60  # characters in an RQ/Op/idea title written by an agent
+
+
+def _check_title(title):
+    """Agents must give a short title: the details belong in the question/spec, which the opened card shows first."""
+    t = (title or "").strip()
+    if not t:
+        raise ValueError('needs --title "<short name>": a few plain words; the details go in the question/spec text')
+    if len(t) > TITLE_MAX:
+        raise ValueError(f"title is {len(t)} characters, at most {TITLE_MAX}: name the topic only, details go in the question/spec text")
 
 
 def load_rqs(proj):
@@ -1145,6 +1156,8 @@ def rq_update(proj, op, rid=None, **kw):
         if op == "new":
             q = (kw.get("question") or "").strip()
             is_op = kw.get("type") == "op"
+            if not kw.get("by_user"):
+                _check_title(kw.get("title"))
             if not q:
                 raise ValueError(f"an {'Op needs a spec' if is_op else 'RQ needs a question'}")
             pre = "op" if is_op else "rq"
@@ -1154,14 +1167,14 @@ def rq_update(proj, op, rid=None, **kw):
                 st = OP_LEGACY.get(st, st)
             if st not in (OP_STATUS if is_op else RQ_STATUS):
                 raise ValueError(f"status must be one of {OP_STATUS if is_op else RQ_STATUS}")
-            r = {"id": f"{pre}{n}", "question": q, "status": st, "works": [], "refs": [],
+            r = {"id": f"{pre}{n}", "title": (kw.get("title") or "").strip(), "question": q, "status": st, "works": [], "refs": [],
                  "from": kw.get("source") or "", "notes": kw.get("notes") or "", "created": now()}
             if kw.get("parent"):  # an idea for a work inside an existing RQ/Op
                 if not any(x["id"] == kw["parent"] for x in rqs):
                     raise ValueError(f"no RQ/Op {kw['parent']}")
                 r["parent"] = kw["parent"]
             if is_op:
-                r.update(type="op", title=kw.get("title") or "", version=None, versions=[], checks=[], cost={}, consumers=[])
+                r.update(type="op", version=None, versions=[], checks=[], cost={}, consumers=[])
             else:
                 r.update(conclusion="", draft="")
             rqs.append(r)
@@ -1173,6 +1186,8 @@ def rq_update(proj, op, rid=None, **kw):
             if is_op and op in ("draft", "accept"):
                 raise ValueError("Ops have no conclusion: record a version and its checks instead")
             if op == "set":
+                if kw.get("title") is not None and not kw.get("by_user"):
+                    _check_title(kw["title"])
                 if is_op and kw.get("status"):
                     kw["status"] = OP_LEGACY.get(kw["status"], kw["status"])
                 if "parent" in kw and kw["parent"] is not None:
@@ -1535,6 +1550,17 @@ def _belongs(proj, wid):
             + (f"\nCommon setup of its works (leave these out of your own setup): {common}" if common else ""))
 
 
+LANGUAGE_NOTE = (
+    "\n\n## Language: chat in the user's language, records in English\nReply to the user in the language they write in. "
+    "Everything you save is in English, whatever the chat's language: RQ/Op/idea titles, questions, specs, insights, "
+    "notes, drafts, checks, cost and setup; work.json (short, title, question, summary, plan), status and `doing` lines; "
+    "report.md, results.json labels and captions, log.md, paper.md, reference reasons, knowledge-base entries, job names "
+    "and notes, approvals, code comments, commit messages, and text inside figures and artifacts. When the user states a "
+    "decision in another language, record its meaning in English. Keep data as it is (transcripts, dataset text, file "
+    "names, quoted examples). Records already written in another language: don't translate them in bulk unless the user "
+    "asks; when you change one, write the new version in English.")
+
+
 def naming_note(proj=None):
     """Every agent: name things by their short names, never by bare ids. With a project, a glossary."""
     s = ("\n\n## Naming things\nWhen you talk to the user, call works, RQs and Ops by their **short name** in bold, e.g. "
@@ -1553,6 +1579,7 @@ def naming_note(proj=None):
          "`Needs you: <the decision, in one line>`; only then are they alerted. Otherwise leave that line out. A worker's "
          "round summary (\"[Update, no reply needed]\"): record it (insights, notes) and reply in one line saying what you "
          "changed, e.g. \"Insight 2 updated: …\"; no questions and no report to the user.")
+    s += LANGUAGE_NOTE
     if proj:
         rows = [f"{r['id']} = {r.get('title') or r['question'][:60]}" for r in load_rqs(proj) if r.get("status") != "dropped"]
         rows += [f"{w['id']} = {w.get('short') or w.get('title', '')}" for w in load_works(proj) if w.get("status") != "merged"]
