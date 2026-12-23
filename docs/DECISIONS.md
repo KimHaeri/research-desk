@@ -2,6 +2,13 @@
 
 What was decided, newest first. One line each, with the date.
 
+## 2026-12-23
+
+- **An Op's check can be renamed or removed:** `rq.py <p> check <op> <name> --rename "<new>"` keeps the record
+  itself (pass/fail, note, version, date) and `--delete` drops it. (Why: checks are keyed by name, so writing a
+  check again under an English name left the old one beside it; the only way out was a fake new version, which
+  would have pushed a second v1 into the history that rq3's results rest on.)
+
 ## 2026-12-20
 
 - **The user approved moving eend_eda's cluster write paths off the hdd pool onto the nvme pool** (the hdd

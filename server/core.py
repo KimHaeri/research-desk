@@ -1234,9 +1234,20 @@ def rq_update(proj, op, rid=None, **kw):
             elif op == "check":
                 if not kw.get("name"):
                     raise ValueError("check needs a name")
-                c = {"name": kw["name"], "ok": str(kw.get("ok", "")).lower() in ("1", "true", "pass", "ok", "yes"),
-                     "note": kw.get("note", ""), "version": (r.get("version") or {}).get("label", ""), "t": now()}
-                r["checks"] = [x for x in r.get("checks", []) if x["name"] != c["name"]] + [c]
+                checks = r.get("checks", [])
+                if kw.get("delete") or kw.get("rename"):
+                    old = next((x for x in checks if x["name"] == kw["name"]), None)
+                    if not old:
+                        raise ValueError(f"{rid} has no check {kw['name']!r}")
+                    rest = [x for x in checks if x["name"] != kw["name"]]
+                    # a rename keeps the record itself (pass/fail, note, version, date): a check belongs to the
+                    # version it was run on, so re-recording it under the new name would lose when it passed.
+                    r["checks"] = rest if kw.get("delete") else \
+                        [x for x in rest if x["name"] != kw["rename"]] + [{**old, "name": kw["rename"]}]
+                else:
+                    c = {"name": kw["name"], "ok": str(kw.get("ok", "")).lower() in ("1", "true", "pass", "ok", "yes"),
+                         "note": kw.get("note", ""), "version": (r.get("version") or {}).get("label", ""), "t": now()}
+                    r["checks"] = [x for x in checks if x["name"] != c["name"]] + [c]
             elif op == "cost":
                 r["cost"] = {**r.get("cost", {}), **{k: kw[k] for k in ("wall", "cpu", "disk", "gpu") if kw.get(k)}}
             elif op in ("consume", "unconsume"):
@@ -1941,7 +1952,7 @@ def ref_note(proj):
 
 # ---------------------------------------------------------------- shared knowledge base
 #
-# knowledge/kb.json (app repo, private only): short facts every agent may need, each with a topic, a scope
+# knowledge/kb.json (written by the app, git-ignored): short facts every agent may need, each with a topic, a scope
 # (all | project:<p> | cluster:<c>), who added it and when, and the wordings it replaced. Agents add directly
 # (tools/kb.py; workers via their outbox, to "kb"); the user prunes on the Builder page. Each agent's
 # instructions get the entries in its scope.

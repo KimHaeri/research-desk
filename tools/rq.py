@@ -23,6 +23,8 @@ Ops (an artifact that RQ works consume: cache, kept-corpus list, training setup)
     python3 tools/rq.py <project> set <op> [--status "in progress"|done] [--title ...] [--question ...]
     python3 tools/rq.py <project> version <op> <path> [--commit <hash>] [--label v2]   (clears checks)
     python3 tools/rq.py <project> check <op> <name> pass|fail ["<note>"]
+    python3 tools/rq.py <project> check <op> <name> --rename "<new name>"   (keeps pass/fail, note, version, date)
+    python3 tools/rq.py <project> check <op> <name> --delete
     python3 tools/rq.py <project> cost <op> [--wall 6h] [--cpu 2k core-h] [--disk 1.2T] [--gpu ...]
     python3 tools/rq.py <project> consume <op> <rq-or-work> [--version v2]    (unconsume: same form)
     attach / detach / ref work for Ops too.
@@ -44,13 +46,16 @@ def call(body):
         return json.loads(e.read() or b"{}")
 
 
+FLAGS = {"--idea": ("status", "idea"), "--delete": ("delete", True)}  # options without a value
+
+
 def opts(args):
     out, pos, i = {}, [], 0
     while i < len(args):
-        if args[i].startswith("--") and args[i] != "--idea":
+        if args[i] in FLAGS:
+            k, v = FLAGS[args[i]]; out[k] = v; i += 1
+        elif args[i].startswith("--"):
             out[args[i][2:]] = args[i + 1]; i += 2
-        elif args[i] == "--idea":
-            out["status"] = "idea"; i += 1
         else:
             pos.append(args[i]); i += 1
     return pos, out
@@ -81,7 +86,8 @@ def main():
     elif op == "version":
         body.update(id=pos[0], path=pos[1] if len(pos) > 1 else "", commit=o.get("commit", ""), label=o.get("label", ""))
     elif op == "check":
-        body.update(id=pos[0], name=pos[1], ok=pos[2] if len(pos) > 2 else "", note=" ".join(pos[3:]))
+        body.update(id=pos[0], name=pos[1], ok=pos[2] if len(pos) > 2 else "", note=" ".join(pos[3:]),
+                    **{k: o[k] for k in ("rename", "delete") if k in o})
     elif op == "cost":
         body.update(id=pos[0], **{k: v for k, v in o.items() if k in ("wall", "cpu", "disk", "gpu")})
     elif op in ("consume", "unconsume"):
