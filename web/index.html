@@ -104,6 +104,7 @@ header h1{margin:0;font-size:20px;font-weight:600}
 .chatmd h3,.chatmd h4,.chatmd h5,.chatmd h6{font-size:1em;margin:10px 0 4px}
 .chatmd code,.md code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:rgba(0,0,0,.06);padding:1px 4px;border-radius:4px}
 .codeblk{position:relative;font-size:.86em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:normal;overflow-wrap:normal;background:#F7F8FA;border:1px solid #E6E8EB;padding:8px 10px;border-radius:6px;overflow-x:auto;white-space:pre;margin:6px 0}
+math{font-size:1.08em}math[display=block]{margin:.5em 0;padding:2px 0;overflow-x:auto;overflow-y:hidden;max-width:100%}
 .codeblk .lang{position:absolute;top:2px;right:6px;font-size:10px;color:#8A919B}.ag .codeblk{background:#fff}
 .chatmd blockquote,.md blockquote{margin:6px 0;padding:2px 10px;border-left:3px solid #D5D9DE;color:#4A525C}
 .chatmd hr{border:0;border-top:1px solid #DDE0E4;margin:8px 0}.chatmd .tblbox{overflow-x:auto;margin:6px 0}.chatmd .tbl{background:#fff}
@@ -315,8 +316,138 @@ function chatBase(key) {
 function mdi(s) {
   return esc(s == null ? '' : String(s)).split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? `<code>${p.slice(1, -1)}</code>` : p.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<b>$1</b>')).join('');
 }
+// ---------- LaTeX math -> MathML (the browser draws it; no library). Covers what agents write in \( \), \[ \] and $$ $$;
+// an unknown command shows as its name.
+const TEX = (() => {
+  const words = (s) => Object.fromEntries(s.trim().split(/\s+/).map((x) => { const i = x.indexOf(':'); return [x.slice(0, i), x.slice(i + 1)]; }));
+  const ID = words('alpha:α beta:β gamma:γ delta:δ epsilon:ϵ varepsilon:ε zeta:ζ eta:η theta:θ vartheta:ϑ iota:ι kappa:κ lambda:λ mu:μ nu:ν xi:ξ pi:π rho:ρ varrho:ϱ sigma:σ tau:τ upsilon:υ phi:ϕ varphi:φ chi:χ psi:ψ omega:ω Gamma:Γ Delta:Δ Theta:Θ Lambda:Λ Xi:Ξ Pi:Π Sigma:Σ Upsilon:Υ Phi:Φ Psi:Ψ Omega:Ω infty:∞ partial:∂ nabla:∇ ell:ℓ hbar:ℏ Re:ℜ Im:ℑ emptyset:∅ varnothing:∅ top:⊤ bot:⊥ dagger:† ddagger:‡ dots:… ldots:… cdots:⋯ vdots:⋮ ddots:⋱ checkmark:✓ prime:′ degree:°');
+  const OP = words('times:× cdot:⋅ div:÷ pm:± mp:∓ ast:∗ star:⋆ circ:∘ bullet:∙ oplus:⊕ ominus:⊖ otimes:⊗ odot:⊙ cap:∩ cup:∪ setminus:∖ wedge:∧ land:∧ vee:∨ lor:∨ neg:¬ lnot:¬ leq:≤ le:≤ geq:≥ ge:≥ ll:≪ gg:≫ neq:≠ ne:≠ approx:≈ sim:∼ simeq:≃ cong:≅ equiv:≡ propto:∝ in:∈ notin:∉ ni:∋ subset:⊂ subseteq:⊆ supset:⊃ supseteq:⊇ forall:∀ exists:∃ mid:∣ parallel:∥ perp:⊥ to:→ rightarrow:→ leftarrow:← gets:← leftrightarrow:↔ Rightarrow:⇒ Leftarrow:⇐ Leftrightarrow:⇔ implies:⟹ iff:⟺ longrightarrow:⟶ mapsto:↦ uparrow:↑ downarrow:↓ nearrow:↗ searrow:↘ triangleq:≜ coloneqq:≔ colon:: therefore:∴ because:∵');
+  const BIG = words('sum:∑ prod:∏ coprod:∐ int:∫ iint:∬ oint:∮ bigcup:⋃ bigcap:⋂ bigoplus:⨁ bigotimes:⨂ bigvee:⋁ bigwedge:⋀');
+  const FN = new Set('sin cos tan cot sec csc sinh cosh tanh arcsin arccos arctan log ln lg exp det dim ker deg gcd hom arg Pr min max sup inf lim limsup liminf argmin argmax'.split(' '));
+  const LIM = new Set('min max sup inf lim limsup liminf argmin argmax det gcd Pr'.split(' '));
+  const ACC = words('hat:^ widehat:^ bar:¯ overline:¯ tilde:~ widetilde:~ vec:→ dot:˙ ddot:¨ check:ˇ breve:˘');
+  const FENCE = words('langle:⟨ rangle:⟩ lvert:| rvert:| vert:| lVert:‖ rVert:‖ Vert:‖ lfloor:⌊ rfloor:⌋ lceil:⌈ rceil:⌉ lbrace:{ rbrace:} lbrack:[ rbrack:]');
+  const SP = { ',': '.17em', ':': '.22em', '>': '.22em', ';': '.28em', ' ': '.25em', '!': '-.17em', quad: '1em', qquad: '2em', enspace: '.5em', thinspace: '.17em' };
+  const DOUBLE = { C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' }, SCRIPT = { B: 'ℬ', E: 'ℰ', F: 'ℱ', H: 'ℋ', I: 'ℐ', L: 'ℒ', M: 'ℳ', R: 'ℛ', e: 'ℯ', g: 'ℊ', o: 'ℴ' };
+  const alpha = (s, up, lo, dig, holes) => [...s].map((c) => (holes && holes[c]) || (/[A-Z]/.test(c) ? String.fromCodePoint(up + c.charCodeAt(0) - 65)
+    : /[a-z]/.test(c) ? String.fromCodePoint(lo + c.charCodeAt(0) - 97) : dig && /\d/.test(c) ? String.fromCodePoint(dig + +c) : c)).join('');
+  const FONT = { mathbb: (s) => alpha(s, 0x1D538, 0x1D552, 0x1D7D8, DOUBLE), mathcal: (s) => alpha(s, 0x1D49C, 0x1D4B6, 0, SCRIPT), mathscr: (s) => alpha(s, 0x1D49C, 0x1D4B6, 0, SCRIPT), mathbf: (s) => alpha(s, 0x1D400, 0x1D41A, 0x1D7CE) };
+  const mo = (c, a = '') => `<mo${a}>${esc(c)}</mo>`, mt = (s) => `<mtext>${esc(s).replace(/ /g, '&nbsp;')}</mtext>`, row = (s) => `<mrow>${s}</mrow>`;
+  const mi = (s, normal) => `<mi${normal && [...s].length === 1 ? ' mathvariant="normal"' : ''}>${esc(s)}</mi>`;
+  return (tex, block) => {
+    const T = tex.match(/\\(?:[A-Za-z]+\*?|[\s\S])|\d+(?:[.,]\d+)*|\s+|[\s\S]/gu) || [];
+    let i = 0, depth = 0;
+    const ws = () => { while (i < T.length && /^\s+$/.test(T[i])) i++; };
+    const raw = () => {  // a {...} argument as plain text
+      ws(); if (T[i] !== '{') return (T[i++] || '').replace(/^\\/, '');
+      let d = 1, s = ''; i++;
+      while (i < T.length) { const t = T[i++]; if (t === '{') d++; else if (t === '}' && !--d) break; else s += t; }
+      return s.replace(/\\(text|mathrm|textbf|textit)(?![A-Za-z])/g, '').replace(/\\[,;: ]/g, ' ').replace(/\\([%&_#${}])/g, '$1').replace(/\s+/g, ' ');
+    };
+    const arg = () => { ws(); if (T[i] === '{') { i++; const s = seq((t) => t === '}'); i++; return row(s); }
+      if (/^\d./.test(T[i] || '')) { const t = T[i]; T[i] = t.slice(1); return `<mn>${t[0]}</mn>`; }  // \frac12, x_10: one digit
+      return i < T.length ? atom().h : '<mrow></mrow>'; };
+    const opt = () => { ws(); if (T[i] !== '[') return null; i++; const s = seq((t) => t === ']'); i++; return row(s); };
+    const delim = () => { ws(); const t = T[i++] || '.'; return t === '.' ? '' : t === '\\|' ? '‖' : FENCE[t.slice(1)] || t.replace(/^\\/, ''); };
+    const table = (env) => {
+      if (env === 'array') raw();
+      const rows = [[]];
+      while (i < T.length) {
+        rows[rows.length - 1].push(seq((t) => t === '&' || t === '\\\\' || t === '\\end'));
+        const t = T[i++];
+        if (t === '&') continue;
+        if (t === '\\\\') { rows.push([]); continue; }
+        raw(); break;
+      }
+      const al = /^(align|split|gather)/.test(env), left = env === 'cases';
+      const h = `<mtable${al ? ' displaystyle="true"' : ''}>${rows.filter((r) => r.some((c) => c)).map((r) => `<mtr>${r.map((c, k) =>
+        `<mtd style="${al ? `text-align:${k % 2 ? 'left' : 'right'};padding:.25em 0` : left ? 'text-align:left' : ''}">${c}</mtd>`).join('')}</mtr>`).join('')}</mtable>`;
+      const f = { bmatrix: '[]', pmatrix: '()', Bmatrix: '{}', vmatrix: '||', Vmatrix: '‖‖', cases: '{ ' }[env];
+      return f ? row(mo(f[0], ' stretchy="true" form="prefix"') + h + (f[1] === ' ' ? '' : mo(f[1], ' stretchy="true" form="postfix"'))) : h;
+    };
+    // One element, before its sub/superscripts. lim: the scripts go under and over it in a displayed formula.
+    const atom = () => {
+      const t = T[i++];
+      if (t === '{') { i--; return { h: arg() }; }
+      if (/^\d/.test(t)) return { h: `<mn>${t}</mn>` };
+      if (/^[A-Za-z]$/.test(t)) return { h: mi(t) };
+      if (t[0] !== '\\' || t.length === 1) {
+        if (/^[-+=<>*/:,.;!?()[\]|&]$/.test(t)) return { h: t === '&' ? '' : mo(t === '-' ? '−' : t, /[()[\]|]/.test(t) ? ' stretchy="false"' : '') };
+        if (t === "'") return { h: mo('′') };
+        if (t === '~') return { h: '<mspace width=".25em"></mspace>' };
+        let s = t; while (i < T.length && /^[^\x00-\x7F]$/u.test(T[i])) s += T[i++];
+        return { h: mt(s) };
+      }
+      const c = t.slice(1).replace(/\*$/, '');
+      if (ID[c]) return { h: mi(ID[c], /^[A-Z]/.test(c) || !/^\p{L}/u.test(ID[c])) };
+      if (OP[c]) return { h: mo(OP[c], /arrow$/.test(c) ? ' stretchy="false"' : '') };
+      if (BIG[c]) return { h: mo(BIG[c]), lim: !/int$/.test(c) };
+      if (FN.has(c)) return { h: mi(c.replace(/^arg(?=m)/, 'arg ')), lim: LIM.has(c), fn: 1 };
+      if (c in SP) return { h: `<mspace width="${SP[c]}"></mspace>` };
+      if (c === '|') return { h: mo('‖', ' stretchy="false"') };
+      if (FENCE[c]) return { h: mo(FENCE[c], ' stretchy="false"') };
+      if (/^[%{}_#$&]$/.test(c)) return { h: /[{}]/.test(c) ? mo(c, ' stretchy="false"') : mt(c) };
+      if (/^[dtc]?frac$/.test(c)) { const a = arg(), b = arg(); return { h: `<mfrac${c === 'dfrac' ? ' displaystyle="true"' : ''}>${a}${b}</mfrac>` }; }
+      if (/^[dt]?binom$/.test(c)) { const a = arg(), b = arg(); return { h: row(`${mo('(')}<mfrac linethickness="0">${a}${b}</mfrac>${mo(')')}`) }; }
+      if (c === 'sqrt') { const n = opt(), a = arg(); return { h: n ? `<mroot>${a}${n}</mroot>` : `<msqrt>${a}</msqrt>` }; }
+      if (ACC[c]) return { h: `<mover accent="true">${arg()}${mo(ACC[c], /^(wide|over|bar)/.test(c) ? ' stretchy="true"' : ' stretchy="false"')}</mover>` };
+      if (c === 'underline') return { h: `<munder>${arg()}${mo('_', ' stretchy="true"')}</munder>` };
+      if (c === 'underbrace') return { h: `<munder>${arg()}${mo('⏟', ' stretchy="true"')}</munder>`, lim: 1 };
+      if (c === 'overbrace') return { h: `<mover>${arg()}${mo('⏞', ' stretchy="true"')}</mover>`, lim: 1 };
+      if (c === 'overset' || c === 'stackrel') { const a = arg(), b = arg(); return { h: `<mover>${b}${a}</mover>` }; }
+      if (c === 'underset') { const a = arg(), b = arg(); return { h: `<munder>${b}${a}</munder>` }; }
+      if (c === 'operatorname') return { h: mi(raw(), 1), lim: t.endsWith('*'), fn: 1 };
+      if (/^(text\w*|mbox)$/.test(c)) return { h: mt(raw()) };
+      if (/^(mathrm|mathsf|mathtt|rm)$/.test(c)) { const s = raw(); return { h: /^\p{L}$/u.test(s) ? mi(s, 1) : mt(s) }; }
+      if (FONT[c]) return { h: mi(FONT[c](raw()), 1) };
+      if (/^(boldsymbol|bm)$/.test(c)) return { h: `<mrow style="font-weight:bold">${arg()}</mrow>` };
+      if (c === 'boxed') return { h: `<mrow style="border:1px solid;padding:.3em .5em">${arg()}</mrow>` };
+      if (c === 'left') { const a = delim(), s = seq((x) => x === '\\right'); i++; const b = delim();
+        return { h: row((a && mo(a, ' stretchy="true" form="prefix"')) + s + (b && mo(b, ' stretchy="true" form="postfix"'))) }; }
+      if (c === 'middle') return { h: mo(delim(), ' stretchy="true"') };
+      if (/^[bB]igg?[lrm]?$/.test(c)) return { h: mo(delim(), ` stretchy="true" minsize="${/igg/.test(c) ? 2 : 1.4}em"`) };
+      if (c === 'begin') return { h: table(raw().replace('*', '')) };
+      if (c === 'tag') return { h: `<mspace width="2em"></mspace>${mt('(' + raw() + ')')}` };
+      if (/^(displaystyle|textstyle|limits|nolimits|nonumber|notag|hline|right|end|\\)$/.test(c)) return { h: '' };
+      return { h: mt(c) };
+    };
+    const seq = (stop) => {
+      let out = ''; if (++depth > 60) throw new Error('too deep');
+      while (i < T.length) {
+        ws(); if (i >= T.length || stop(T[i])) break;
+        const a = /^[_^]$/.test(T[i]) ? { h: '<mrow></mrow>' } : T[i] === '}' ? (i++, { h: '' }) : atom();
+        let lo = null, hi = null, pr = '';
+        for (;;) {
+          const at = i; ws();
+          if (T[i] === '_' && lo === null) { i++; lo = arg(); } else if (T[i] === '^' && hi === null) { i++; hi = arg(); }
+          else if (T[i] === "'") { i++; pr += '′'; } else if (/^\\(no)?limits$/.test(T[i] || '')) i++; else { i = at; break; }
+        }
+        if (pr) hi = row(mo(pr) + (hi || ''));
+        const [s, u, b] = a.lim && block ? ['munder', 'mover', 'munderover'] : ['msub', 'msup', 'msubsup'];
+        out += lo !== null && hi !== null ? `<${b}>${a.h}${lo}${hi}</${b}>` : lo !== null ? `<${s}>${a.h}${lo}</${s}>` : hi !== null ? `<${u}>${a.h}${hi}</${u}>` : a.h;
+        if (a.fn) { ws(); if (T[i] && !/^[({[}\]),]$|^\\(left|big|Big|\\|end|right)/.test(T[i])) out += '<mspace width=".17em"></mspace>'; }
+      }
+      depth--; return out;
+    };
+    // Lines split by a bare \\ outside any environment: stacked.
+    const lines = []; do { lines.push(seq((t) => t === '\\\\')); } while (i++ < T.length - 1);
+    const body = lines.length > 1 ? `<mtable displaystyle="true">${lines.map((l) => `<mtr><mtd>${l}</mtd></mtr>`).join('')}</mtable>` : lines[0];
+    return `<math${block ? ' display="block"' : ''} title="${esc(tex.trim())}">${row(body)}</math>`;
+  };
+})();
+// Math leaves the text before Markdown reads it (its _ * | and line breaks mean something else there); mathBack puts it in.
+function mathOut(text, store) {
+  return text.replace(/(?:^|\n)[ \t]*```[\s\S]*?(?:\n[ \t]*```|$)|`[^`\n]+`|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([^$]+?)\$\$/g, (m, a, b, c, at) => {
+    const t = a ?? b ?? c, quoted = /^\s*>/.test(text.slice(text.lastIndexOf('\n', at - 1) + 1, at));
+    if (t === undefined || !t.trim() || (quoted && t.includes('\n')) || (c !== undefined && /\n\s*\n/.test(t))) return m;  // code, or a formula in a quote (read with the quote)
+    try { store.push(TEX(t, b === undefined)); } catch (e) { return m; }
+    return `\uE000${store.length - 1}\uE001`;
+  });
+}
+const mathBack = (html, store) => store.length ? html.replace(/\uE000(\d+)\uE001/g, (m, n) => store[n] ?? m) : html;
 function md(src, base, chat) {
-  let text = String(src || '');
+  const math = [];
+  let text = mathOut(String(src || ''), math);
   if (!chat) text = text.replace(/\{[#.][^}\n]*\}/g, '');
   const lines = text.split('\n');
   let out = [], code = null, lists = [], tbl = [], quote = [], para = [];  // lists: open (nested) lists, {t, ind}
@@ -361,7 +492,7 @@ function md(src, base, chat) {
   }
   if (code !== null) out[out.length - 1] += code.map(esc).join('\n') + '</pre>';
   flush();
-  return out.join('\n');
+  return mathBack(out.join('\n'), math);
 }
 const statusClass = (s) => ({ done: 'b-done', complete: 'b-done', running: 'b-running', planned: 'b-planned', obsolete: 'b-obsolete', 'handed-back': 'b-needs' }[s] || 'b-planned');
 
@@ -1254,7 +1385,7 @@ function nameRefs(html) {
     return w ? { name: workName(w), cls: 'work', id: w.id } : null;
   };
   const tpl = document.createElement('template'); tpl.innerHTML = html;
-  const walk = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement && n.parentElement.closest('code,pre,a,.ref') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const walk = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement && n.parentElement.closest('code,pre,a,.ref,math') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
   const re = /\b(exp-\d{2,}(?:-[A-Za-z0-9_.]+(?:-[A-Za-z0-9_.]+)*)?|(?:rq|op|RQ|OP)\d+)\b/g;
   nodes.forEach((n) => {
