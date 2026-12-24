@@ -2637,6 +2637,12 @@ def mac_sync(proj):
             _g(path, "add", "-A", "--", ".", ":(exclude)works")
             if mine:
                 _g(path, "add", "-A", "--", *mine)
+            # A work file the cluster owns, changed here (someone edited the desk's copy): commit it as well.
+            # Left uncommitted it stops every merge from now on ("local changes would be overwritten"), so the
+            # project silently stops syncing and no new work reaches the desk. Tracked files only, never new ones.
+            dirty = [f for f in _g(path, "diff", "--name-only", "-z", "HEAD", "--", "works")[1].split("\0") if f]
+            if dirty:
+                _g(path, "add", "--", *dirty)
             committed = None
             if _g(path, "diff", "--cached", "--quiet")[0] != 0:
                 files = _g(path, "diff", "--cached", "--name-only")[1].splitlines()

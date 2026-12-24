@@ -142,7 +142,9 @@ If the desk's pull fails, the answer names the work and says it is already made 
     └── run/ logs/    not tracked
 ```
 
-- **One writer per path**, so pulls never conflict. The desk writes the top level. A work's cluster writes `works/<id>/`.
+- **One writer per path**, so pulls never conflict. The desk writes the top level. A work's cluster writes `works/<id>/`:
+  change a work's files through its worker, not in the desk's copy. Edited there anyway, the desk commits them too
+  (otherwise every later merge fails and the project stops syncing) and git merges them in the usual way.
 - Every record is UTF-8 with its own letters, never `\uXXXX` escapes: an agent reads these files with Read and Grep.
 - Big outputs (checkpoints, decodes) stay on the cluster: `<root>/runs/<p>/<id>/`.
 

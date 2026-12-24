@@ -2,6 +2,13 @@
 
 What was decided, newest first. One line each, with the date.
 
+## 2026-12-24
+
+- **A cluster-owned work file edited in the desk's copy is committed by the desk** instead of being left
+  uncommitted. (Why: the desk's merge then fails with "local changes would be overwritten" on every sync, so the
+  project stops syncing altogether and new works never arrive. Records still belong to the work's worker:
+  changing them there keeps the history in one place.)
+
 ## 2026-12-23
 
 - **`rq.py set` takes `--from`**, so an RQ/Op's provenance string can be corrected or translated like its
