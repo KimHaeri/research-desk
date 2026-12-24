@@ -37,14 +37,23 @@ export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes'
 git pull -q --no-rebase --no-edit || { echo "pull failed"; exit 5; }
 
 python3 - <<'PY'
-import json, glob
+import json, glob, os
+# The file is read whole, parsed, written to a temp file and checked against what was parsed before it
+# replaces the original. Never open the file for writing in the same expression that reads it: Python
+# truncates it before the read runs, and the record is gone.
 changed = []
 for f in sorted(glob.glob('works/*/work.json')):
     raw = open(f, encoding='utf-8').read()
     if '\\u' not in raw:
         continue
-    d = json.loads(raw)                                   # parse before writing anything
-    open(f, 'w', encoding='utf-8').write(json.dumps(d, indent=1, ensure_ascii=False))
+    d = json.loads(raw)
+    tmp = f + '.unesc.tmp'
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump(d, fh, indent=1, ensure_ascii=False)
+    if json.load(open(tmp, encoding='utf-8')) != d:
+        os.remove(tmp)
+        raise SystemExit(f"{f}: the rewrite does not match the original, nothing replaced")
+    os.replace(tmp, f)
     changed.append(f)
 print(f"rewritten: {len(changed)}")
 for f in changed:
