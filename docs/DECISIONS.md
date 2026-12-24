@@ -4,6 +4,8 @@ What was decided, newest first. One line each, with the date.
 
 ## 2026-12-23
 
+- **`rq.py set` takes `--from`**, so an RQ/Op's provenance string can be corrected or translated like its
+  other fields (it was writable only at `new`).
 - **Records are written with `ensure_ascii=False`** (server and tools), and the existing files were rewritten
   once. Agents read records with Read/Grep, and `\uXXXX` escapes made every non-English record unreadable to
   them. The cluster-owned `works/<id>/work.json` are rewritten on their cluster with

@@ -1204,6 +1204,8 @@ def rq_update(proj, op, rid=None, **kw):
                         if k == "status" and kw[k] == "concluded" and not kw.get("by_user"):
                             raise ValueError("only the user can mark an RQ concluded: write a draft instead")
                         r[k] = kw[k]
+                if kw.get("source") is not None:  # where it came from, same field `new` writes
+                    r["from"] = kw["source"]
             elif op == "draft":
                 r["draft"] = kw.get("text") or ""
                 r["draft_t"] = now()

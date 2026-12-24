@@ -6,7 +6,7 @@
         (--idea --in rq1: an idea for a new work inside rq1, rather than a new RQ)
         Title: a few plain words naming the topic, in English, at most 60 characters (required, for ideas and Ops too). The
         question holds the details; the card shows them right under the title when opened.
-    python3 tools/rq.py <project> set <rq> [--title ...] [--question ...] [--status idea|open|dropped] [--notes ...]
+    python3 tools/rq.py <project> set <rq> [--title ...] [--question ...] [--status idea|open|dropped] [--notes ...] [--from "<source>"]
     python3 tools/rq.py <project> draft <rq> "<proposed conclusion, with the table it rests on>"
     python3 tools/rq.py <project> attach <rq> <work-id>        (detach: same form)
     python3 tools/rq.py <project> ref <rq> <paper> "<why it matters for this RQ>"
@@ -94,7 +94,7 @@ def main():
         body.update(id=pos[0], consumer=pos[1], version=o.get("version", ""))
     elif op == "set":
         body.update(id=pos[0], **{k: v for k, v in o.items() if k in ("question", "status", "notes", "title")},
-                    **({"parent": o["in"]} if "in" in o else {}))
+                    **({"parent": o["in"]} if "in" in o else {}), **({"source": o["from"]} if "from" in o else {}))
     elif op == "draft":
         body.update(id=pos[0], text=" ".join(pos[1:]))
     elif op in ("attach", "detach"):
