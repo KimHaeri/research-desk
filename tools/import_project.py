@@ -38,7 +38,7 @@ if os.path.exists(c):
 q = os.path.join(root, "_quarto.yml")
 if os.path.exists(q):
     out["quarto"] = yaml.safe_load(open(q)) or {}
-print(json.dumps(out, default=str))
+print(json.dumps(out, default=str, ensure_ascii=False))
 '''
 
 SCRIPT_EXT = (".py", ".sh", ".json", ".txt", ".yaml", ".yml")
@@ -95,10 +95,10 @@ def main():
     json.dump({"name": a.name, "title": title if title != "Paper title" else a.name.replace("_", " "),
                "source": {"host": a.host, "path": root, "imported": True},
                "sections": sections, "readings_tag": None},
-              open(os.path.join(dest, "project.json"), "w"), indent=1)
+              open(os.path.join(dest, "project.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 
     claims = (meta.get("claims") or {}).get("claims") or []
-    json.dump(claims, open(os.path.join(dest, "claims.json"), "w"), indent=1)
+    json.dump(claims, open(os.path.join(dest, "claims.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     picks = []
     for c in claims:
         for s in c.get("support") or []:
@@ -109,7 +109,7 @@ def main():
                 if item not in picks:
                     picks.append(item)
     if not os.path.exists(os.path.join(dest, "results.json")):
-        json.dump({"picks": picks}, open(os.path.join(dest, "results.json"), "w"), indent=1)
+        json.dump({"picks": picks}, open(os.path.join(dest, "results.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 
     for e in works:
         wid = e["id"]
@@ -140,7 +140,7 @@ def main():
         for k in ("workers", "reservations", "items", "reason", "lesson"):
             if k in e:
                 work[k] = e[k]
-        json.dump(work, open(os.path.join(wdir, "work.json"), "w"), indent=1, default=str)
+        json.dump(work, open(os.path.join(wdir, "work.json"), "w", encoding="utf-8"), indent=1, default=str, ensure_ascii=False)
 
     if not os.path.exists(os.path.join(dest, ".git")):
         subprocess.run(["git", "init", "-q"], cwd=dest)

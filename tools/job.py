@@ -47,7 +47,7 @@ def main():
     if isinstance(r, dict) and r.get("error"):
         print("Not done: " + r["error"], file=sys.stderr)
         return 1
-    print(json.dumps(r, indent=1))
+    print(json.dumps(r, indent=1, ensure_ascii=False))
     return 0
 
 

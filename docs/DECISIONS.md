@@ -4,6 +4,11 @@ What was decided, newest first. One line each, with the date.
 
 ## 2026-12-23
 
+- **Records are written with `ensure_ascii=False`** (server and tools), and the existing files were rewritten
+  once. Agents read records with Read/Grep, and `\uXXXX` escapes made every non-English record unreadable to
+  them. The cluster-owned `works/<id>/work.json` are rewritten on their cluster with
+  `scripts/unescape_work_records.sh <project> [cluster]`, which commits and pushes from there.
+
 - **An Op's check can be renamed or removed:** `rq.py <p> check <op> <name> --rename "<new>"` keeps the record
   itself (pass/fail, note, version, date) and `--delete` drops it. (Why: checks are keyed by name, so writing a
   check again under an English name left the old one beside it; the only way out was a fake new version, which

@@ -29,7 +29,7 @@ def post(path, body):
         r = json.loads(e.read() or b"{}")
     if r.get("error"):
         print("Not done: " + r["error"], file=sys.stderr); return 1
-    print(json.dumps(r, indent=1))
+    print(json.dumps(r, indent=1, ensure_ascii=False))
     return 0
 
 
@@ -70,7 +70,7 @@ def main():
         r = json.loads(e.read() or b"{}")
     if r.get("error"):
         print("Not done: " + r["error"], file=sys.stderr); return 1
-    print(json.dumps(r, indent=1))
+    print(json.dumps(r, indent=1, ensure_ascii=False))
     return 0
 
 

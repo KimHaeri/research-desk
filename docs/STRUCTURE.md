@@ -143,6 +143,7 @@ If the desk's pull fails, the answer names the work and says it is already made 
 ```
 
 - **One writer per path**, so pulls never conflict. The desk writes the top level. A work's cluster writes `works/<id>/`.
+- Every record is UTF-8 with its own letters, never `\uXXXX` escapes: an agent reads these files with Read and Grep.
 - Big outputs (checkpoints, decodes) stay on the cluster: `<root>/runs/<p>/<id>/`.
 
 ## Where things live
@@ -154,14 +155,15 @@ desk  ~/Projects/research-desk/  (app repo)
 ├── agents/       role prompts (orchestrator, rq, op, worker…)
 ├── config/       clusters.json, approvals.json, compute_watch.json
 │                 site.json   your details (never committed)
-├── knowledge/    kb.json: shared knowledge base (private repo only)
+├── knowledge/    kb.json: shared knowledge base (written by the app, git-ignored)
 ├── docs/         STRUCTURE.md (builder: this note) · COMPUTE.md (compute agent:
 │                 shown on the Compute page) · DECISIONS.md · SETUP.md
 ├── tools/        ask.py rq.py work.py (new, merge) job.py kb.py ref.py move_works.py import_project.py
 │                 publish.py  (builds + pushes the public copy)
-├── scripts/      one-off operations you run yourself, with the desk stopped
-│                 move_desk_trees.sh: move projects/ and the sessions to another cluster root (copy,
-│                 verify, symlink at the old path; originals kept as <name>.hdd.bak)
+├── scripts/      one-off operations you run yourself
+│                 move_desk_trees.sh (desk stopped): move projects/ and the sessions to another cluster
+│                 root (copy, verify, symlink at the old path; originals kept as <name>.hdd.bak)
+│                 unescape_work_records.sh: rewrite a clone's work.json without \uXXXX escapes
 ├── projects/<p>/ project clones (own repos)
 └── local/        app state, never committed (jobs.json: every work's Slurm jobs; wip.json, hand.json)
 

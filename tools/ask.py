@@ -40,7 +40,7 @@ def main():
     if r.get("error"):
         print("Not sent: " + r["error"], file=sys.stderr)
         return 1
-    print(r.get("note") or json.dumps(r))
+    print(r.get("note") or json.dumps(r, ensure_ascii=False))
     return 0
 
 

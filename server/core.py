@@ -130,16 +130,18 @@ def now():
 
 def rjson(path, default=None):
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return default
 
 
 def wjson(path, obj):
+    # ensure_ascii=False: records keep their own letters instead of \uXXXX escapes, so agents reading the file
+    # (and git diffs) see the text itself. JSON is valid either way; the file is always UTF-8.
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"  # one per thread: two polls at once no longer collide
-    with open(tmp, "w") as f:
-        json.dump(obj, f, indent=1, default=str)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=1, default=str, ensure_ascii=False)
     os.replace(tmp, path)
 
 
@@ -236,7 +238,8 @@ def ssh(host, cmd, timeout=60, inp=None):
         with _quick_slot(host):
             try:
                 r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, cmd],
-                                   capture_output=True, text=True, timeout=timeout, input=inp)
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                   timeout=timeout, input=inp)
             except subprocess.TimeoutExpired:
                 return 124, "", "timed out"
         if r.returncode == 0 or not _REFUSED.search(r.stderr or ""):
@@ -1535,12 +1538,12 @@ def chat_load(key):
     p = chat_path(key)
     if not os.path.exists(p):
         return []
-    return [json.loads(l) for l in open(p) if l.strip()]
+    return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
 
 
 def chat_append(key, msg):
-    with _lock, open(chat_path(key), "a") as f:
-        f.write(json.dumps(msg) + "\n")
+    with _lock, open(chat_path(key), "a", encoding="utf-8") as f:
+        f.write(json.dumps(msg, ensure_ascii=False) + "\n")
 
 
 def role_prompt(role, **kw):
@@ -2621,7 +2624,7 @@ def desk_https_origin(path):
 
 
 def mac_sync(proj):
-    """Commit the desk's own edits, pull (rebase), push. Returns a short status dict."""
+    """Commit the desk's own edits, pull (merge), push. Returns a short status dict."""
     path = os.path.join(PROJECTS, proj)
     if not os.path.isdir(os.path.join(path, ".git")):
         return {"ok": False, "note": "not a git repo"}
@@ -2640,9 +2643,11 @@ def mac_sync(proj):
                 if rc != 0:
                     raise RuntimeError("commit failed: " + out[:200])
                 committed = msg
-            rc, out = _g(path, "pull", "-q", "--rebase", "--autostash")
+            # Merge, as on the clusters: --rebase --autostash resets every modified file, so an edit saved during the
+            # pull (rqs.json, by an agent) broke it half-way and left the repo stuck. A merge touches only what changed.
+            rc, out = _g(path, "pull", "-q", "--no-rebase", "--no-edit")
             if rc != 0:
-                _g(path, "rebase", "--abort")
+                _g(path, "merge", "--abort")
                 raise RuntimeError("pull failed: " + out[:300])
             pushed = False
             if _g(path, "rev-list", "--count", "@{u}..HEAD")[1] not in ("", "0"):
@@ -2828,7 +2833,7 @@ rsync -a --exclude __pycache__ --exclude '*.lock' {qo}/ {qd}/
 if [ -f {qd}/index.qmd ]; then mv -f {qd}/index.qmd {qd}/report.md; fi
 cat > {qd}/work.json
 echo MOVED"""
-        rc, out, err = ssh(host, script, timeout=300, inp=json.dumps(new, indent=1))
+        rc, out, err = ssh(host, script, timeout=300, inp=json.dumps(new, indent=1, ensure_ascii=False))
         if "MOVED" not in out:
             res["error"] = (err or out).strip()[-400:]
             return res
@@ -2898,7 +2903,7 @@ wid=$(printf 'exp-%03d-{slug}' $((n + 1)))
 mkdir -p "works/$wid/scripts" && touch "works/$wid/scripts/.keep"
 sed "s|__WID__|$wid|g" > "works/$wid/work.json"
 echo "MADE $wid" """
-        rc, out, err = ssh(host, script, timeout=120, inp=json.dumps(w, indent=1))
+        rc, out, err = ssh(host, script, timeout=120, inp=json.dumps(w, indent=1, ensure_ascii=False))
         m = re.search(r"MADE (exp-\d+-\S+)", out)
         if not m:
             return {"error": (err or out).strip()[-400:]}
@@ -2952,8 +2957,8 @@ def merge_work(proj, src, into, dry=False):
     if work_in_clone(proj, ws):  # the cluster owns this work.json: change it there, push, then pull
         cid = ws["agent"]["where"]
         host, f = clusters_cfg()[cid]["host"], f"{clone_path(proj, cid)}/works/{src}/work.json"
-        py = ("import json,sys; f=sys.argv[1]; w=json.load(open(f)); w.update(json.loads(sys.argv[2])); "
-              "json.dump(w,open(f,'w'),indent=1)")
+        py = ("import json,sys; f=sys.argv[1]; w=json.load(open(f,encoding='utf-8')); w.update(json.loads(sys.argv[2])); "
+              "json.dump(w,open(f,'w',encoding='utf-8'),indent=1,ensure_ascii=False)")
         rc, out, err = ssh(host, _clone_lock(clone_path(proj, cid)) + f"git -C {shlex.quote(clone_path(proj, cid))} pull -q --no-rebase --no-edit; "
                                  f"python3 -c {shlex.quote(py)} {shlex.quote(f)} {shlex.quote(json.dumps(upd))}", timeout=90)
         if rc != 0:
