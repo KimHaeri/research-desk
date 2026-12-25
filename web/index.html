@@ -251,7 +251,12 @@ function syncURL() {
   const u = location.pathname + '?' + q.toString();
   if (u !== location.pathname + location.search) history.replaceState(null, '', u);
 }
-S.chatfs = +localStorage.getItem('chatfs') || 14; S.chatw = localStorage.getItem('chatw') || ''; S.focus = null;
+S.chatfs = +localStorage.getItem('chatfs') || 14; S.focus = null;
+// Chat width, one per page: each project, each task, Compute and Builder (localStorage chatWs). A page never dragged
+// uses the width that was shared before (chatw), else the default.
+S.chatWs = JSON.parse(localStorage.getItem('chatWs') || '{}');
+const splitKey = () => S.page === 'project' ? 'project:' + S.proj : S.page === 'task' ? 'task:' + S.task : S.page;
+const chatW = () => S.chatWs[splitKey()] || localStorage.getItem('chatw') || '';
 document.documentElement.style.setProperty('--chatfs', S.chatfs + 'px');
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -638,7 +643,7 @@ function renderTaskPage() {
   const x = S.tasks.find((y) => y.id === S.task); if (!x) return go('project');
   $('#hdr').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px"><div><h1>${esc(x.title)}</h1><div class="hint">Task · runs ${x.where === 'local' ? 'on this computer' : 'on ' + esc(x.where)} in <span class="mono">${esc(x.cwd)}</span> · started ${esc((x.created || '').slice(0, 10))}</div></div>
     <span style="display:flex;gap:8px">${x.where !== 'local' ? vsBtn((S.cfg[x.where] || {}).host || x.where, x.cwd.startsWith('~') ? '' : x.cwd, 'VS Code') : ''}${x.status === 'done' ? `<button class="btn" onclick="taskSet({status:'open'})">Reopen</button>` : `<button class="btn go" onclick="taskSet({status:'done'})">Done: archive</button>`}</span></div>`;
-  $('#view').innerHTML = `<div class="content split" style="${S.chatw ? '--chatw:' + S.chatw : ''}"><section class="col" id="mech">
+  $('#view').innerHTML = `<div class="content split" style="${chatW() ? '--chatw:' + chatW() : ''}"><section class="col" id="mech">
       <article class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="kv">Notes</div>
         <textarea id="tnotes" style="min-height:220px;resize:vertical;border:1px solid #D5D9DE;border-radius:8px;padding:9px 11px;font:inherit" placeholder="What this task is for, what is done, anything to remember. The agent sees these notes." onblur="taskSet({notes:this.value})">${esc(x.notes || '')}</textarea>
         <div class="hint">Saved when you click away. The chat and notes live on this computer (local/tasks, local/chats). ${x.where !== 'local' ? 'Files the agent changes are on ' + esc(x.where) + '.' : ''}</div></article></section>
@@ -927,9 +932,10 @@ function splitView(left) {
   // replaced and the chat element (with its message box, cursor and open folds) stays as it is.
   const pcol = $('#pcol'), chat = $('#mainchat');
   if (pcol && chat && pcol.closest('.split') && chat.closest('.split') === pcol.closest('.split')) {
+    pcol.closest('.split').style.setProperty('--chatw', chatW() || '46%');  // another project may have been picked
     pcol.innerHTML = left;
   } else {
-    $('#view').innerHTML = `<div class="content split" style="${S.chatw ? '--chatw:' + S.chatw : ''}"><section class="col" id="pcol">${left}</section>
+    $('#view').innerHTML = `<div class="content split" style="${chatW() ? '--chatw:' + chatW() : ''}"><section class="col" id="pcol">${left}</section>
     <div class="splitter" title="Drag to resize the chat" onmousedown="startSplit(event)"></div><section class="card chat" id="mainchat"></section></div>`;
   }
   const top = S.pcolTop || 0; fitPanes(); $('#pcol').scrollTop = top; $('#pcol').onscroll = (e) => (S.pcolTop = e.target.scrollTop);
@@ -1369,9 +1375,10 @@ function focusChat(key) {
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.focus) focusChat(null); });
 function startSplit(e) {
+  const key = splitKey();
   const box = e.target.parentNode, r = box.getBoundingClientRect(); e.target.classList.add('drag');
-  const mv = (ev) => { const w = Math.max(340, Math.min(r.width - 360, r.right - ev.clientX - 24)); S.chatw = w + 'px'; box.style.setProperty('--chatw', S.chatw); };
-  const up = () => { e.target.classList.remove('drag'); localStorage.setItem('chatw', S.chatw || ''); removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+  const mv = (ev) => { const w = Math.max(340, Math.min(r.width - 360, r.right - ev.clientX - 24)); S.chatWs[key] = w + 'px'; box.style.setProperty('--chatw', S.chatWs[key]); };
+  const up = () => { e.target.classList.remove('drag'); localStorage.setItem('chatWs', JSON.stringify(S.chatWs)); removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
   addEventListener('mousemove', mv); addEventListener('mouseup', up); e.preventDefault();
 }
 function nameRefs(html) {
@@ -1472,7 +1479,7 @@ function renderAgentPage() {
         <span style="display:flex;gap:8px">${needsLogin().length ? `<button class="btn go" onclick="loginAll()">${IC.key} Log in to all</button>` : ''}${apprBtn()}<button class="btn" onclick="pollNow(this)">${IC.refresh} Refresh</button></span></div>`
     : `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px"><div><h1>Builder</h1><div class="hint">How this app is put together. Ask the builder on the right to change it.</div></div>
         <button class="btn" title="Restarts once no agent is mid-turn" onclick="restartServer(this)">${IC.refresh} Restart server</button></div>`;
-  $('#view').innerHTML = `<div class="content split" style="${S.chatw ? '--chatw:' + S.chatw : ''}"><section class="col" id="mech"></section>
+  $('#view').innerHTML = `<div class="content split" style="${chatW() ? '--chatw:' + chatW() : ''}"><section class="col" id="mech"></section>
     <div class="splitter" title="Drag to resize the chat" onmousedown="startSplit(event)"></div><section class="card chat" id="mainchat"></section></div>`;
   fitPanes();
   if (comp) renderComputeMech(); else renderBuilderMech();
